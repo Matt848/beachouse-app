@@ -7,8 +7,8 @@
 //   MB_STAFF_USERNAME  a Mindbody staff login that can view clients (make a "Check-in iPad" staff member)
 //   MB_STAFF_PASSWORD  that staff member's password
 //   KIOSK_KEY          any long random text; typed once into the iPad's setup screen
-//   REVIEW_KEY         optional, a different long random text given only to Apple's App Review.
-//                      With it the app works against two made-up demo members and never touches Mindbody.
+// App Review demo: typing the kiosk key  app-review-demo  on the iPad makes the app use two made-up
+// demo members. It never touches Mindbody, so it isn't a secret. Set var REVIEW_DEMO = off to disable it.
 // Vars: MB_SITE_ID = 5737058. KV binding: KIOSK_KV (caches the staff token for 6 days).
 //
 // Public page (no key): GET /api/kiosk/privacy  -> the app's privacy policy (App Store needs a public URL)
@@ -77,7 +77,7 @@ export async function handleKiosk(request, env, url) {
   if (url.pathname.replace(/\/$/, '') === '/api/kiosk/privacy')
     return new Response(PRIVACY, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
   const given = request.headers.get('x-kiosk-key') || '';
-  if (env.REVIEW_KEY && sameText(given, env.REVIEW_KEY)) {
+  if (env.REVIEW_DEMO !== 'off' && given === 'app-review-demo') {
     const r = url.pathname.replace(/^\/api\/kiosk\/?/, ''), cid = (url.searchParams.get('clientId') || '').trim();
     return demo(r, cid, url);
   }

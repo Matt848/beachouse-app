@@ -22,7 +22,8 @@ about that member and shows:
 
 ## Server (Cloudflare Worker `checkin-worker.js`)
 Deploy as its own Worker with route `app.beachousebondi.com/api/kiosk/*`.
-- Secrets: `MB_API_KEY`, `MB_STAFF_USERNAME`, `MB_STAFF_PASSWORD` (a Mindbody staff login that can view clients), `KIOSK_KEY` (long random text, also typed into the iPad once), `REVIEW_KEY` (a different long random text, only for Apple's App Review: with it the app shows two made-up demo members and never touches Mindbody).
+- Secrets: `MB_API_KEY`, `MB_STAFF_USERNAME`, `MB_STAFF_PASSWORD` (a Mindbody staff login that can view clients), `KIOSK_KEY` (long random text, also typed into the iPad once).
+- Apple's App Review uses the kiosk key `app-review-demo`, which shows two made-up demo members and never touches Mindbody. After approval you can add the variable `REVIEW_DEMO` = `off`.
 - Privacy policy for the App Store listing: https://app.beachousebondi.com/api/kiosk/privacy (served by the worker, no key needed).
 - Variable: `MB_SITE_ID` = `5737058`. KV namespace binding: `KIOSK_KV`.
 
