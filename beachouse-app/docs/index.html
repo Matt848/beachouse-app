@@ -774,6 +774,24 @@ const PANELS=[
  {id:'full',name:'Full health check',about:'Everything we track, for a complete picture.',ids:MARKERS.map(m=>m.id)}
 ];
 // Partner clinic (to be confirmed): Bondi Doctors, 19-23 O'Brien St, Bondi Beach.
+// ClearLabs (clearlabs.com.au) - wholesale blood testing; every result is reviewed by their GP. Half-built 19 Nov 2026.
+// Stage 1 (now): each panel opens a ClearLabs payment link, member pays ClearLabs directly. Paste the links into payLinks.
+// Stage 2 (after the call with Quentin): set live:true. Orders go through /api/clearlabs/order on the Worker and results flow back into the app.
+const CLEARLABS={name:'ClearLabs',live:false,api:(location.hostname.endsWith('github.io')?'https://app.beachousebondi.com':'')+'/api/clearlabs',
+ payLinks:{essentials:'',performance:'',full:''},
+ // ClearLabs marker code -> app marker id. Confirm codes with ClearLabs.
+ codes:{HB:'hb',FERR:'ferritin',FE:'iron',B12:'b12',VITD:'vitd',GLU:'glucose',HBA1C:'hba1c',CHOL:'chol',LDL:'ldl',HDL:'hdl',TRIG:'trig',ALT:'alt',EGFR:'egfr',CRP:'crp',TSH:'tsh',TESTO:'testo'}};
+async function clearlabsOrder(panel,name,dob){
+  if(CLEARLABS.live){const r=await fetch(CLEARLABS.api+'/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({panel:panel.id,name,dob,email:(USER&&USER.email)||'',member:(USER&&USER.id)||''})});
+    if(!r.ok)throw new Error('order_failed');const j=await r.json();if(j.payUrl){window.open(j.payUrl,'_blank');return true;}return false;}
+  const link=CLEARLABS.payLinks[panel.id];if(link){window.open(link,'_blank');return true;}return false;}
+// Pull GP-reviewed results from ClearLabs into the member's results (stage 2 only).
+async function syncClearLabs(){
+  if(!CLEARLABS.live||!USER)return;
+  try{const {data}=await SB.auth.getSession();const tok=data&&data.session&&data.session.access_token;if(!tok)return;const r=await fetch(CLEARLABS.api+'/results?member='+encodeURIComponent(USER.id),{headers:{authorization:'Bearer '+tok}});if(!r.ok)return;const j=await r.json();let added=0;
+    (j.results||[]).forEach(res=>{const v={};Object.entries(res.markers||{}).forEach(([c,x])=>{const id=CLEARLABS.codes[c];if(id&&x!=null)v[id]=Number(x);});
+      if(Object.keys(v).length&&!(S.bloods||[]).some(b=>b.date===res.date&&b.src==='clearlabs')){S.bloods=(S.bloods||[]).concat([{date:res.date,v,src:'clearlabs'}]);added++;}});
+    if(added){save();toast('New blood results from '+CLEARLABS.name);}}catch(e){}}
 const CLINIC={name:'Bondi Doctors',email:'info@bondidoctors.com',phone:'02 9365 2833',address:'19-23 O’Brien St, Bondi Beach'};
 function rng(mk){if(mk.r)return mk.r;return (S.sex==='f'?mk.f:mk.m);}
 function mstatus(mk,v){const [lo,hi]=rng(mk);if(v<lo)return 'low';if(v>hi)return 'high';return 'ok';}
@@ -803,15 +821,16 @@ function viewHealth(){
 }
 function orderSheet(){
   let panel=PANELS[0];
-  openSheet(`<h1 style="font-size:22px">Order a blood test</h1><p class="muted" style="font-size:13px">Pick a panel. We send the request to our partner GP, who reviews it and issues the pathology form. Take it to any collection centre.</p>
+  openSheet(`<h1 style="font-size:22px">Order a blood test</h1><p class="muted" style="font-size:13px">Pick a panel. Our testing partner ${CLEARLABS.name} issues the pathology form, you go to any collection centre, and a GP reviews every result before it comes back to you.</p>
    <div class="stack" id="panels">${PANELS.map((p,i)=>`<button class="item" style="border:1px solid var(--line);border-radius:12px" data-pn="${p.id}" aria-pressed="${i===0}"><span><b>${p.name}</b><br><span class="meta">${p.about} ${p.ids.length} markers.</span></span><span class="chev" data-tick>${i===0?'●':'○'}</span></button>`).join('')}</div>
    <label class="stack"><span class="tag">Full name</span><input id="bn" value="${esc(S.name||'')}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit"></label>
    <label class="stack"><span class="tag">Date of birth</span><input id="bd" type="date" style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit"></label>
-   <button class="btn block" id="bsend">Send request to ${CLINIC.name}</button>
+   <button class="btn block" id="bsend">Order with ${CLEARLABS.name}</button>
    <a class="btn ghost block" href="https://imedical.com.au/order/" target="_blank" rel="noopener">Or order online without a GP</a>
-   <p class="muted" style="font-size:12px">Sending opens an email to ${CLINIC.name} with your request filled in. The clinic confirms by email and may bill a consult.</p>`,
+   <p class="muted" style="font-size:12px">You pay ${CLEARLABS.name} securely on the next screen. Results are reviewed by a GP. This is not medical advice: talk to your doctor about your results.</p>`,
   s=>{s.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{panel=PANELS.find(p=>p.id===b.dataset.pn);s.querySelectorAll('[data-pn]').forEach(x=>{x.querySelector('[data-tick]').textContent=x===b?'●':'○';});});
-   s.querySelector('#bsend').onclick=()=>{const n=s.querySelector('#bn').value.trim(),d=s.querySelector('#bd').value;if(!n||!d){toast('Add your name and date of birth');return;}
+   s.querySelector('#bsend').onclick=async()=>{const n=s.querySelector('#bn').value.trim(),d=s.querySelector('#bd').value;if(!n||!d){toast('Add your name and date of birth');return;}
+    try{if(await clearlabsOrder(panel,n,d)){track('InitiateCheckout',{item:'bloods_'+panel.id,partner:'clearlabs'});closeSheet();return;}}catch(e){toast('Could not start the order. Please try again');return;}
     const body=`Hi ${CLINIC.name},\n\nI'm a Beachouse Health Club member and would like a pathology request for the following blood tests:\n\n${panel.ids.map(id=>'- '+MARKERS.find(m=>m.id===id).name).join('\n')}\n\nName: ${n}\nDate of birth: ${d}\n\nPlease let me know if I need to book a consult.\n\nThanks,\n${n}`;
     location.href='mailto:'+CLINIC.email+'?subject='+encodeURIComponent('Blood test request - Beachouse member')+'&body='+encodeURIComponent(body);toast('Opening email');};});
 }
@@ -2134,6 +2153,7 @@ async function authInit(){if(!SB)return;
     if(ev==='SIGNED_OUT'){cloudReady=false;}
     if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')setTimeout(render,0);});
   try{const {data}=await SB.auth.getSession();USER=data&&data.session?data.session.user:null;}catch(e){}
+  syncClearLabs();
   if(USER)cloudLoad();render();}
 
 // Features that need an account: show an unlock card instead (16 Nov 2026)
