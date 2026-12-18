@@ -1,4 +1,4 @@
-// Cloudflare Worker for app.beachousebondi.com/api/coach
+// Cloudflare Worker for the Beachouse app: https://beachouse-app.matty-462.workers.dev (/api/coach, /api/mindbody, /api/clearlabs, /api/track)
 // Keeps the Anthropic API key on the server. Set the secret with: wrangler secret put ANTHROPIC_API_KEY
 export default {
   async fetch(request, env) {
@@ -7,21 +7,22 @@ export default {
     if (url.pathname.startsWith('/api/clearlabs/')) return clearlabs(request, env, url);
     if (url.pathname.startsWith('/api/mindbody/')) return mindbody(request, env, url);
     if (url.pathname !== '/api/coach') return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
-    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: CORS });
     let body;
-    try { body = await request.json(); } catch { return new Response('Bad request', { status: 400 }); }
+    try { body = await request.json(); } catch { return new Response('Bad request', { status: 400, headers: CORS }); }
     const messages = (body.messages || []).slice(-12).filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string')
       .map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
-    if (!messages.length || messages[messages.length - 1].role !== 'user') return new Response('Bad request', { status: 400 });
+    if (!messages.length || messages[messages.length - 1].role !== 'user') return new Response('Bad request', { status: 400, headers: CORS });
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({ model: env.COACH_MODEL || 'claude-haiku-4-5', max_tokens: 500, system: String(body.system || '').slice(0, 8000), messages })
     });
-    if (!r.ok) return new Response(JSON.stringify({ error: 'coach_unavailable' }), { status: 502, headers: { 'content-type': 'application/json' } });
+    if (!r.ok) return new Response(JSON.stringify({ error: 'coach_unavailable' }), { status: 502, headers: { ...CORS, 'content-type': 'application/json' } });
     const j = await r.json();
     const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-    return new Response(JSON.stringify({ text }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ text }), { headers: { ...CORS, 'content-type': 'application/json' } });
   }
 };
 
@@ -89,7 +90,7 @@ async function clearlabs(request, env, url) {
 //   MB_API_KEY, MB_OAUTH_CLIENT_ID, MB_OAUTH_CLIENT_SECRET
 // Vars: MB_SITE_ID (5737058). KV namespace binding: MB_KV (sign-in sessions).
 // In the Mindbody developer portal, the OAuth client's redirect URI must be:
-//   https://app.beachousebondi.com/api/mindbody/callback
+//   https://beachouse-app.matty-462.workers.dev/api/mindbody/callback
 // Routes:
 //   GET  /api/mindbody/login?return=URL  -> sends the member to Mindbody's sign-in page
 //   POST /api/mindbody/callback          -> Mindbody posts back here; we keep the tokens server-side and return to the app with a session id
@@ -97,7 +98,7 @@ async function clearlabs(request, env, url) {
 //   POST /api/mindbody/logout            -> ends the session
 const MB_AUTH = 'https://signin.mindbodyonline.com/connect';
 const MB_API = 'https://api.mindbodyonline.com/public/v6';
-const MB_RETURNS = ['capacitor://localhost', 'https://localhost', 'https://app.beachousebondi.com', 'https://matt848.github.io'];
+const MB_RETURNS = ['capacitor://localhost', 'https://localhost', 'https://beachouse-app.matty-462.workers.dev', 'https://app.beachousebondi.com', 'https://matt848.github.io'];
 const MB_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
 const mbJson = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...MB_CORS } });
 function mbReturnOk(u) { try { const x = new URL(u); return !x.hash && MB_RETURNS.includes(x.protocol + '//' + x.host); } catch { return false; } }
@@ -112,11 +113,11 @@ async function mindbody(request, env, url) {
   if (!env.MB_KV || !env.MB_OAUTH_CLIENT_ID || !env.MB_API_KEY) return mbJson({ error: 'mindbody_not_configured' }, 503);
   const site = env.MB_SITE_ID || '5737058';
   const MB_SCOPE = env.MB_SCOPE || MB_SCOPE_DEFAULT;
-  const redirect = 'https://app.beachousebondi.com/api/mindbody/callback';
+  const redirect = url.origin + '/api/mindbody/callback';
   const route = url.pathname.replace('/api/mindbody/', '');
 
   if (route === 'login' && request.method === 'GET') {
-    const ret = url.searchParams.get('return') || 'https://app.beachousebondi.com/';
+    const ret = url.searchParams.get('return') || url.origin + '/';
     if (!mbReturnOk(ret)) return new Response('Bad return address', { status: 400 });
     const state = mbRandom(), nonce = mbRandom();
     await env.MB_KV.put('state:' + state, JSON.stringify({ ret, nonce }), { expirationTtl: 600 });
