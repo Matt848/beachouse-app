@@ -5,6 +5,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/track') return track(request, env);
     if (url.pathname.startsWith('/api/clearlabs/')) return clearlabs(request, env, url);
+    if (url.pathname.startsWith('/api/mindbody/')) return mindbody(request, env, url);
     if (url.pathname !== '/api/coach') return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     let body;
@@ -79,4 +80,112 @@ async function clearlabs(request, env, url) {
     return json({ results: JSON.parse((await env.CL_KV.get('res:' + member)) || '[]') });
   }
   return json({ error: 'not_found' }, 404);
+}
+
+
+// ================= Mindbody member sign-in (OAuth) and membership read =================
+// Members sign in with their own Mindbody login; nothing about Mindbody's back end is changed.
+// Secrets (set with wrangler secret put, never in this public repo):
+//   MB_API_KEY, MB_OAUTH_CLIENT_ID, MB_OAUTH_CLIENT_SECRET
+// Vars: MB_SITE_ID (5737058). KV namespace binding: MB_KV (sign-in sessions).
+// In the Mindbody developer portal, the OAuth client's redirect URI must be:
+//   https://app.beachousebondi.com/api/mindbody/callback
+// Routes:
+//   GET  /api/mindbody/login?return=URL  -> sends the member to Mindbody's sign-in page
+//   POST /api/mindbody/callback          -> Mindbody posts back here; we keep the tokens server-side and return to the app with a session id
+//   GET  /api/mindbody/me                -> (Authorization: Bearer <session id>) membership, next payment, visits this month
+//   POST /api/mindbody/logout            -> ends the session
+const MB_AUTH = 'https://signin.mindbodyonline.com/connect';
+const MB_API = 'https://api.mindbodyonline.com/public/v6';
+const MB_RETURNS = ['capacitor://localhost', 'https://localhost', 'https://app.beachousebondi.com', 'https://matt848.github.io'];
+const MB_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
+const mbJson = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...MB_CORS } });
+function mbReturnOk(u) { try { const x = new URL(u); return !x.hash && MB_RETURNS.includes(x.protocol + '//' + x.host); } catch { return false; } }
+function mbRandom() { const a = new Uint8Array(24); crypto.getRandomValues(a); return [...a].map(b => b.toString(16).padStart(2, '0')).join(''); }
+function mbClaims(jwt) { try { const p = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(p + '='.repeat((4 - p.length % 4) % 4))); } catch { return {}; } }
+// The "Beachouse website login" OAuth client has no offline_access yet (asked of Mindbody 18 Dec).
+// Set the MB_SCOPE var to add it once Mindbody turns it on.
+const MB_SCOPE_DEFAULT = 'email profile openid Mindbody.Api.Public.v6';
+
+async function mindbody(request, env, url) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: MB_CORS });
+  if (!env.MB_KV || !env.MB_OAUTH_CLIENT_ID || !env.MB_API_KEY) return mbJson({ error: 'mindbody_not_configured' }, 503);
+  const site = env.MB_SITE_ID || '5737058';
+  const MB_SCOPE = env.MB_SCOPE || MB_SCOPE_DEFAULT;
+  const redirect = 'https://app.beachousebondi.com/api/mindbody/callback';
+  const route = url.pathname.replace('/api/mindbody/', '');
+
+  if (route === 'login' && request.method === 'GET') {
+    const ret = url.searchParams.get('return') || 'https://app.beachousebondi.com/';
+    if (!mbReturnOk(ret)) return new Response('Bad return address', { status: 400 });
+    const state = mbRandom(), nonce = mbRandom();
+    await env.MB_KV.put('state:' + state, JSON.stringify({ ret, nonce }), { expirationTtl: 600 });
+    const q = new URLSearchParams({ response_mode: 'form_post', response_type: 'code id_token', client_id: env.MB_OAUTH_CLIENT_ID,
+      redirect_uri: redirect, scope: MB_SCOPE, nonce, state, subscriberId: site });
+    return Response.redirect(MB_AUTH + '/authorize?' + q, 302);
+  }
+
+  if (route === 'callback' && request.method === 'POST') {
+    const f = await request.formData();
+    const state = String(f.get('state') || ''), code = String(f.get('code') || '');
+    const saved = state && await env.MB_KV.get('state:' + state, 'json');
+    if (!saved || !code) return new Response('Sign-in expired. Please try again from the app.', { status: 400 });
+    await env.MB_KV.delete('state:' + state);
+    const tr = await fetch(MB_AUTH + '/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: env.MB_OAUTH_CLIENT_ID, client_secret: env.MB_OAUTH_CLIENT_SECRET,
+        code, redirect_uri: redirect, scope: MB_SCOPE, subscriberId: site }) });
+    if (!tr.ok) { console.log('mb token', tr.status, await tr.text()); return Response.redirect(saved.ret + '#mb=error', 302); }
+    const tok = await tr.json();
+    const claims = mbClaims(tok.id_token || '');
+    if (saved.nonce && claims.nonce && claims.nonce !== saved.nonce) return Response.redirect(saved.ret + '#mb=error', 302);
+    const sid = mbRandom();
+    await env.MB_KV.put('sess:' + sid, JSON.stringify({ access: tok.access_token, refresh: tok.refresh_token || null,
+      exp: Date.now() + (tok.expires_in || 3600) * 1000, email: claims.email || null, name: claims.name || claims.given_name || null }),
+      { expirationTtl: 60 * 60 * 24 * 90 });
+    return Response.redirect(saved.ret + '#mb=' + sid, 302);
+  }
+
+  const auth = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+  const sess = auth && await env.MB_KV.get('sess:' + auth, 'json');
+  if (!sess) return mbJson({ error: 'signed_out' }, 401);
+
+  if (route === 'logout' && request.method === 'POST') { await env.MB_KV.delete('sess:' + auth); return mbJson({ ok: true }); }
+
+  if (route === 'me' && request.method === 'GET') {
+    if (sess.exp < Date.now() + 60000 && sess.refresh) {
+      const rr = await fetch(MB_AUTH + '/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', client_id: env.MB_OAUTH_CLIENT_ID, client_secret: env.MB_OAUTH_CLIENT_SECRET,
+          refresh_token: sess.refresh, scope: MB_SCOPE, subscriberId: site }) });
+      if (!rr.ok) { await env.MB_KV.delete('sess:' + auth); return mbJson({ error: 'signed_out' }, 401); }
+      const t = await rr.json();
+      sess.access = t.access_token; sess.refresh = t.refresh_token || sess.refresh; sess.exp = Date.now() + (t.expires_in || 3600) * 1000;
+      await env.MB_KV.put('sess:' + auth, JSON.stringify(sess), { expirationTtl: 60 * 60 * 24 * 90 });
+    } else if (sess.exp < Date.now() + 60000) {
+      await env.MB_KV.delete('sess:' + auth); return mbJson({ error: 'signed_out' }, 401);
+    }
+    const h = { 'Api-Key': env.MB_API_KEY, 'SiteId': site, 'Authorization': 'Bearer ' + sess.access, 'accept': 'application/json' };
+    const get = async (path) => { const r = await fetch(MB_API + path, { headers: h }); if (!r.ok) { console.log('mb api', path, r.status, await r.text()); return null; } return r.json(); };
+    let clientId = sess.clientId;
+    if (!clientId && sess.email) {
+      const c = await get('/client/clients?SearchText=' + encodeURIComponent(sess.email) + '&Limit=10');
+      const hit = c && (c.Clients || []).find(x => (x.Email || '').toLowerCase() === sess.email.toLowerCase());
+      if (hit) { clientId = hit.Id; sess.clientId = clientId; sess.first = hit.FirstName; await env.MB_KV.put('sess:' + auth, JSON.stringify(sess), { expirationTtl: 60 * 60 * 24 * 90 }); }
+    }
+    if (!clientId) return mbJson({ error: 'no_client', email: sess.email }, 404);
+    const now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+    const [mem, con, vis] = await Promise.all([
+      get('/client/activeclientmemberships?ClientId=' + encodeURIComponent(clientId)),
+      get('/client/clientcontracts?ClientId=' + encodeURIComponent(clientId)),
+      get('/client/clientvisits?ClientId=' + encodeURIComponent(clientId) + '&StartDate=' + from + '&EndDate=' + now.toISOString().slice(0, 10))]);
+    const m = mem && (mem.ClientMemberships || [])[0];
+    const k = con && (con.Contracts || []).find(x => !x.EndDate || new Date(x.EndDate) > now);
+    const up = k && (k.UpcomingAutopayEvents || [])[0];
+    return mbJson({ name: sess.first || sess.name || '', clientId,
+      status: m || k ? 'Active' : 'No active membership',
+      plan: (k && k.ContractName) || (m && m.Name) || '',
+      price: up && up.ChargeAmount != null ? '$' + Number(up.ChargeAmount).toFixed(2) : '',
+      next: up ? up.ScheduleDate : null,
+      visits: vis ? (vis.Visits || []).length : 0 });
+  }
+  return mbJson({ error: 'not_found' }, 404);
 }
