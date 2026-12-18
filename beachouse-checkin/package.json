@@ -1,0 +1,16 @@
+{
+  "name": "beachouse-checkin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Beachouse face check-in for the front-desk iPad",
+  "scripts": {
+    "models": "node copy-face-engine.js",
+    "sync": "npm run models && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "6.1.2",
+    "@capacitor/ios": "6.1.2",
+    "@vladmandic/face-api": "1.7.15"
+  },
+  "devDependencies": { "@capacitor/cli": "6.1.2" }
+}

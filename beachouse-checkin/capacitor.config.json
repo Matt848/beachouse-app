@@ -1,0 +1,7 @@
+{
+  "appId": "com.beachousebondi.checkin",
+  "appName": "Beachouse Check-in",
+  "webDir": "www",
+  "backgroundColor": "#000000",
+  "ios": { "contentInset": "never", "backgroundColor": "#000000" }
+}
