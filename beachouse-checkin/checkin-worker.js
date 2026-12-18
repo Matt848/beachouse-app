@@ -1,4 +1,4 @@
-// Cloudflare Worker for the Beachouse Check-in iPad (route: app.beachousebondi.com/api/kiosk/*).
+// Cloudflare Worker for the Beachouse Check-in iPad (worker "beachouse-checkin": https://beachouse-checkin.matty-462.workers.dev/api/kiosk/*).
 // The iPad never holds Mindbody keys. It sends only a Mindbody client ID and gets back
 // "OK / no membership / owing". No face data is ever sent here.
 //
@@ -137,5 +137,5 @@ export async function handleKiosk(request, env, url) {
   return json({ error: 'not_found' }, 404);
 }
 
-// Run on its own: a separate worker whose route is app.beachousebondi.com/api/kiosk/*
+// Runs on its own as the worker "beachouse-checkin" (https://beachouse-checkin.matty-462.workers.dev).
 export default { fetch: (request, env) => handleKiosk(request, env, new URL(request.url)) };

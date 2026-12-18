@@ -21,15 +21,15 @@ about that member and shows:
   The app compares the scan with their Mindbody profile photo and warns staff if it doesn't match (check ID then).
 
 ## Server (Cloudflare Worker `checkin-worker.js`)
-Deploy as its own Worker with route `app.beachousebondi.com/api/kiosk/*`.
+Deployed as its own Worker, `beachouse-checkin`, at https://beachouse-checkin.matty-462.workers.dev (Matty@beachousebondi.com Cloudflare account).
 - Secrets: `MB_API_KEY`, `MB_STAFF_USERNAME`, `MB_STAFF_PASSWORD` (a Mindbody staff login that can view clients), `KIOSK_KEY` (long random text, also typed into the iPad once).
 - Apple's App Review uses the kiosk key `app-review-demo`, which shows two made-up demo members and never touches Mindbody. After approval you can add the variable `REVIEW_DEMO` = `off`.
-- Privacy policy for the App Store listing: https://app.beachousebondi.com/api/kiosk/privacy (served by the worker, no key needed).
+- Privacy policy for the App Store listing: https://beachouse-checkin.matty-462.workers.dev/api/kiosk/privacy (served by the worker, no key needed).
 - Variable: `MB_SITE_ID` = `5737058`. KV namespace binding: `KIOSK_KV`.
 
 ## iPad setup
 1. Install from TestFlight (internal testing), open it, allow the camera.
-2. Setup screen: server `https://app.beachousebondi.com`, the kiosk key, and a staff PIN.
+2. Setup screen: server `https://beachouse-checkin.matty-462.workers.dev`, the kiosk key, and a staff PIN.
 3. Settings > Accessibility > Guided Access on (locks the iPad to this app and stops it sleeping). Volume up.
 
 ## Build
