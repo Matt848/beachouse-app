@@ -152,7 +152,7 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.beachousebondi.checkin
       vars:
-        APP_STORE_APPLE_ID: CHECKIN_APPLE_ID   # Beachouse Check-in in App Store Connect
+        APP_STORE_APPLE_ID: 6848947146   # Beachouse Check-in in App Store Connect
         APP_VERSION: "1.0"
       node: 20
       xcode: latest
