@@ -13,6 +13,7 @@ workflows:
         bundle_identifier: com.beachousebondi.app
       vars:
         APP_STORE_APPLE_ID: 6835252594   # Beachouse Health Club in App Store Connect
+        APP_VERSION: "1.1"               # version shown on the App Store; raise for each store update
       node: 20
       xcode: latest
       cocoapods: default
@@ -46,6 +47,7 @@ workflows:
       - name: Build number
         script: |
           cd ios/App && agvtool new-version -all $(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1))
+          sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $APP_VERSION;/g" App.xcodeproj/project.pbxproj
       - name: Build IPA
         script: xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
     artifacts:
@@ -54,3 +56,65 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: false   # internal testers get each build automatically; external beta review not needed yet
+
+  android-release:
+    name: Beachouse Android release
+    max_build_duration: 60
+    instance_type: linux_x2
+    working_directory: beachouse-app
+    environment:
+      android_signing:
+        - beachouse_upload_key   # upload keystore added in Codemagic > Team > Code signing identities > Android keystores
+      groups:
+        - google_play            # holds GCLOUD_SERVICE_ACCOUNT_CREDENTIALS from the Play Console service account
+      vars:
+        PACKAGE_NAME: com.beachousebondi.app
+        APP_VERSION: "1.1"
+      node: 20
+      java: 17
+    scripts:
+      - name: Install
+        script: npm install
+      - name: Add Android project
+        script: |
+          [ -d android ] || npx cap add android
+          npx cap sync android
+          # Beachouse icon and splash (replace the Capacitor placeholders)
+          for d in android/app/src/main/res/mipmap-*; do
+            for f in "$d"/ic_launcher.png "$d"/ic_launcher_round.png "$d"/ic_launcher_foreground.png; do
+              [ -f "$f" ] && cp resources/appicon-1024.png "$f"
+            done
+          done
+          find android/app/src/main/res -name 'splash.png' -exec cp resources/splash-2732.png {} \;
+      - name: App permissions
+        script: |
+          MANIFEST=android/app/src/main/AndroidManifest.xml
+          grep -q 'android.permission.CAMERA' $MANIFEST || sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' $MANIFEST
+      - name: Signing config
+        script: |
+          cat >> android/app/build.gradle <<GRADLE
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("CM_KEYSTORE_PATH"))
+                      storePassword System.getenv("CM_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("CM_KEY_ALIAS")
+                      keyPassword System.getenv("CM_KEY_PASSWORD")
+                  }
+              }
+              buildTypes { release { signingConfig signingConfigs.release } }
+          }
+          GRADLE
+      - name: Version
+        script: |
+          BUILD=$(( $(google-play get-latest-build-number --package-name "$PACKAGE_NAME" 2>/dev/null || echo 0) + 1 ))
+          sed -i "s/versionCode [0-9]*/versionCode $BUILD/; s/versionName \"[^\"]*\"/versionName \"$APP_VERSION\"/" android/app/build.gradle
+      - name: Build app bundle
+        script: cd android && ./gradlew bundleRelease
+    artifacts:
+      - android/app/build/outputs/**/*.aab
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal          # internal testing only; production release waits for Matt's yes
+        submit_as_draft: true
