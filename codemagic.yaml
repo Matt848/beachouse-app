@@ -49,7 +49,12 @@ workflows:
           cd ios/App && agvtool new-version -all $(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1))
           sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $APP_VERSION;/g" App.xcodeproj/project.pbxproj
       - name: Build IPA
-        script: xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App
+        script: |
+          xcode-project build-ipa --workspace ios/App/App.xcworkspace --scheme App || {
+            echo "---- Xcode errors ----"
+            grep -h -E "error:|\*\* ARCHIVE FAILED|fatal" /tmp/xcodebuild_logs/*.log | sort -u | head -80
+            exit 1
+          }
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
