@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Beachouse Check-in</title>
+<style>
+  :root{--bg:#000;--fg:#fff;--muted:#9a9a9a;--line:#2a2a2a;--ok:#14a44d;--bad:#d4372c;--card:#111}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  html,body{height:100%;background:var(--bg);color:var(--fg);font-family:-apple-system,'Helvetica Neue',Arial,sans-serif;overflow:hidden}
+  input{-webkit-user-select:text;user-select:text}
+  .screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:env(safe-area-inset-top) 6vw env(safe-area-inset-bottom);text-align:center}
+  .screen.on{display:flex}
+  .brand{position:fixed;top:calc(env(safe-area-inset-top) + 22px);left:28px;font-weight:800;letter-spacing:.32em;font-size:15px;z-index:5;padding:10px 0}
+  h1{font-size:clamp(30px,5vw,54px);font-weight:800;letter-spacing:-.02em;line-height:1.08}
+  h2{font-size:28px;font-weight:700;margin-bottom:18px}
+  p.sub{font-size:clamp(18px,2.6vw,26px);color:var(--muted);margin-top:14px;line-height:1.4;max-width:34ch}
+  button{font:inherit;cursor:pointer;border:none;border-radius:999px;padding:18px 40px;font-size:20px;font-weight:700;background:#fff;color:#000;margin:8px}
+  button.ghost{background:transparent;color:#fff;border:1px solid #555}
+  button.danger{background:var(--bad);color:#fff}
+  button:disabled{opacity:.4}
+  input{font:inherit;font-size:22px;padding:16px 20px;border-radius:14px;border:1px solid #444;background:#0b0b0b;color:#fff;width:min(560px,86vw);margin:8px 0}
+  label{display:block;color:var(--muted);font-size:15px;margin-top:14px;text-align:left;width:min(560px,86vw)}
+  .cam{position:relative;width:min(62vh,72vw);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#0c0c0c;border:4px solid #222}
+  .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  .cam.seen{border-color:#fff}
+  #scan h1{margin-top:5vh}
+  #result{z-index:20}
+  #result.ok{background:var(--ok)} #result.owing,#result.error{background:var(--bad)}
+  .mark{font-size:min(34vh,260px);line-height:1;font-weight:800}
+  #result p.sub{color:#fff;opacity:.92}
+  .list{width:min(720px,90vw);max-height:56vh;overflow:auto;margin-top:12px;text-align:left}
+  .row{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line);font-size:20px}
+  .row small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+  .row button{padding:10px 20px;font-size:16px}
+  .consent{max-width:640px;text-align:left;font-size:20px;line-height:1.5;color:#ddd}
+  .consent li{margin:10px 0 10px 22px}
+  .pin{display:grid;grid-template-columns:repeat(3,96px);gap:14px;margin-top:20px}
+  .pin button{width:96px;height:96px;padding:0;font-size:30px;margin:0;border-radius:50%;background:#1a1a1a;color:#fff}
+  .dots{font-size:34px;letter-spacing:12px;height:44px;margin-top:10px}
+  .note{color:var(--muted);font-size:16px;margin-top:12px;max-width:640px;line-height:1.45}
+  .pill{display:inline-block;padding:8px 16px;border-radius:999px;font-weight:700;margin-top:12px}
+  .pill.match{background:var(--ok)} .pill.unsure{background:#b7791f} .pill.different{background:var(--bad)}
+  .bar{display:flex;flex-wrap:wrap;justify-content:center;margin-top:18px}
+  #loading p{color:var(--muted);margin-top:16px}
+</style>
+</head>
+<body>
+<div class="brand" id="brand">BEACHOUSE</div>
+
+<section class="screen on" id="loading"><h1>Starting up</h1><p id="loadMsg">Loading face check-in…</p></section>
+
+<section class="screen" id="setup">
+  <h2>Check-in iPad setup</h2>
+  <label>Server</label><input id="cfgServer" placeholder="https://app.beachousebondi.com" autocapitalize="off" autocorrect="off">
+  <label>Kiosk key (from the Cloudflare worker)</label><input id="cfgKey" type="password" autocapitalize="off" autocorrect="off">
+  <label>Staff PIN (4 to 8 digits, opens the staff menu)</label><input id="cfgPin" type="password" inputmode="numeric" pattern="[0-9]*">
+  <div class="bar"><button id="cfgSave">Test and save</button></div>
+  <p class="note" id="cfgMsg"></p>
+</section>
+
+<section class="screen" id="start">
+  <h1>Face check-in</h1><p class="sub">Tap to start the check-in screen.</p>
+  <div class="bar"><button id="startBtn">Start</button></div>
+</section>
+
+<section class="screen" id="scan">
+  <div class="cam" id="camWrap"><video id="video" autoplay playsinline muted></video></div>
+  <h1 id="scanTitle">Look at the camera to check in</h1>
+  <p class="sub" id="scanSub">Not set up for face check-in? See reception.</p>
+</section>
+
+<section class="screen" id="result"><div class="mark" id="resMark">✓</div><h1 id="resTitle"></h1><p class="sub" id="resSub"></p></section>
+
+<section class="screen" id="pin">
+  <h2>Staff PIN</h2><div class="dots" id="pinDots"></div>
+  <div class="pin" id="pinPad"></div>
+  <div class="bar"><button class="ghost" id="pinCancel">Cancel</button></div>
+</section>
+
+<section class="screen" id="staff">
+  <h2>Staff menu</h2>
+  <div class="bar"><button id="goEnrol">Add a member</button><button class="ghost" id="goMembers">Members</button></div>
+  <div class="bar"><button class="ghost" id="testOk">Test green sound</button><button class="ghost" id="testBad">Test owing sound</button></div>
+  <div class="bar"><button class="ghost" id="goSetup">Settings</button><button id="staffExit">Back to check-in</button></div>
+  <p class="note" id="staffNote"></p>
+</section>
+
+<section class="screen" id="search">
+  <h2>Add a member</h2>
+  <input id="q" placeholder="Search Mindbody by name or email" autocapitalize="off" autocorrect="off">
+  <div class="list" id="results"></div>
+  <div class="bar"><button class="ghost" id="searchBack">Back</button></div>
+</section>
+
+<section class="screen" id="consent">
+  <h2 id="consentName">Face check-in</h2>
+  <div class="consent">
+    <p>Please read this yourself before you choose.</p>
+    <ul>
+      <li>Beachouse can check you in by your face instead of at the desk. It's optional, and the desk works as before if you say no.</li>
+      <li>The iPad stores a set of numbers made from your face, not a photo. It stays on this iPad and is not sent to Mindbody or anyone else.</li>
+      <li>When you check in, only your Mindbody member number is used to look up your membership.</li>
+      <li>You can ask reception to delete it at any time. It is deleted automatically if you don't visit for 12 months.</li>
+    </ul>
+  </div>
+  <div class="bar"><button id="consentYes">I agree</button><button class="ghost" id="consentNo">No thanks</button></div>
+</section>
+
+<section class="screen" id="capture">
+  <div class="cam" id="capWrap"><video id="video2" autoplay playsinline muted></video></div>
+  <h1 id="capTitle">Look at the camera</h1>
+  <p class="sub" id="capSub">Turn your head slightly left and right.</p>
+  <div id="capResult" style="display:none">
+    <div id="photoPill"></div>
+    <p class="note" id="capNote"></p>
+    <div class="bar"><button id="capSave">Save</button><button class="ghost" id="capRetry">Try again</button><button class="ghost" id="capCancel">Cancel</button></div>
+  </div>
+</section>
+
+<section class="screen" id="members">
+  <h2 id="membersTitle">Members on this iPad</h2>
+  <input id="mq" placeholder="Filter by name" autocapitalize="off" autocorrect="off">
+  <div class="list" id="memberList"></div>
+  <div class="bar"><button class="ghost" id="membersBack">Back</button><button class="danger" id="wipeAll">Delete all</button></div>
+</section>
+
+<script src="face-api.js"></script>
+<script src="core.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const store = BHCore.makeStore(localStorage);
+const CFG_KEY = 'bh_checkin_cfg_v1';
+let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
+let stream = null, scanning = false, busy = false, staffTimer = null;
+const recent = new Map();             // clientId -> time last shown (stops repeats while they walk past)
+let candidate = null, unknownSince = 0, lastUnknownMsg = 0;
+
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+
+// ---------- sounds (made on the iPad, no files) ----------
+let ac = null;
+function audio() { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; }
+function tone(freq, start, len, type = 'sine', vol = .35, endFreq) {
+  const a = audio(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + start;
+  o.type = type; o.frequency.setValueAtTime(freq, t); if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, t + len);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .03); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + len + .05);
+}
+function soundOk() { tone(880, 0, .18); tone(1320, .16, .35); }
+// Loud "wah wah": two falling brassy notes through a sweeping filter.
+function soundOwing() {
+  const a = audio();
+  [[0, 392, 330], [0.55, 330, 220]].forEach(([s, f1, f2], i) => {
+    const t = a.currentTime + s, len = i ? .9 : .5;
+    const o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain();
+    o.type = 'sawtooth'; o2.type = 'square'; o2.detune.value = 8;
+    [o, o2].forEach(x => { x.frequency.setValueAtTime(f1, t); x.frequency.exponentialRampToValueAtTime(f2, t + len); });
+    f.type = 'lowpass'; f.Q.value = 9; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(2600, t + .12); f.frequency.exponentialRampToValueAtTime(350, t + len);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(.9, t + .05); g.gain.setValueAtTime(.9, t + len - .1); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    o.connect(f); o2.connect(f); f.connect(g).connect(a.destination); o.start(t); o2.start(t); o.stop(t + len + .05); o2.stop(t + len + .05);
+  });
+}
+
+// ---------- server ----------
+async function api(path) {
+  const r = await fetch(cfg.server.replace(/\/$/, '') + '/api/kiosk/' + path, { headers: { 'x-kiosk-key': cfg.key }, cache: 'no-store' });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || ('http ' + r.status));
+  return r;
+}
+
+// ---------- camera + models ----------
+async function camera() {
+  if (stream) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+  return stream;
+}
+async function attach(video) { video.srcObject = await camera(); await video.play().catch(() => {}); }
+const tinyOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.5 });
+const ssdOpts = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.6 });
+async function faceIn(input, opts) {
+  const all = await faceapi.detectAllFaces(input, opts).withFaceLandmarks().withFaceDescriptors();
+  if (!all.length) return { count: 0 };
+  all.sort((a, b) => b.detection.box.area - a.detection.box.area);
+  const w = input.videoWidth || input.naturalWidth || input.width;
+  return { count: all.length, face: all[0], big: all[0].detection.box.width / w };
+}
+
+// ---------- check-in loop ----------
+async function scanLoop() {
+  if (!scanning) return;
+  const v = $('video');
+  try {
+    if (!busy && v.readyState >= 2) {
+      const f = await faceIn(v, tinyOpts);
+      $('camWrap').classList.toggle('seen', !!f.face && f.big > .16);
+      if (f.face && f.big > .16) await onFace(f.face.descriptor); else { candidate = null; unknownSince = 0; resetScanText(); }
+    }
+  } catch (e) { console.log('scan', e); }
+  setTimeout(scanLoop, 220);
+}
+function resetScanText() { if (Date.now() - lastUnknownMsg > 4000) { $('scanTitle').textContent = 'Look at the camera to check in'; $('scanSub').textContent = 'Not set up for face check-in? See reception.'; } }
+async function onFace(desc) {
+  const hit = BHCore.bestMatch(Array.from(desc), store.all(), cfg.threshold || 0.45);
+  if (!hit) {
+    candidate = null; unknownSince = unknownSince || Date.now();
+    if (Date.now() - unknownSince > 2500 && Date.now() - lastUnknownMsg > 8000) {
+      lastUnknownMsg = Date.now(); $('scanTitle').textContent = 'We don\u2019t recognise you yet'; $('scanSub').textContent = 'Please check in at reception.';
+    }
+    return;
+  }
+  unknownSince = 0;
+  const id = hit.member.clientId;
+  if (!candidate || candidate.id !== id) { candidate = { id, n: 1 }; return; }
+  if (++candidate.n < 2) return;                      // two frames in a row agree before we act
+  candidate = null;
+  if (Date.now() - (recent.get(id) || 0) < 60000) return;  // already shown in the last minute
+  recent.set(id, Date.now());
+  busy = true;
+  $('scanTitle').textContent = 'Checking\u2026'; $('scanSub').textContent = '';
+  let status;
+  try { status = await (await api('status?clientId=' + encodeURIComponent(id))).json(); store.touch(id); }
+  catch (e) { status = { error: String(e.message || e) }; recent.delete(id); }
+  if (!status.name) status.name = (hit.member.name || '').split(' ')[0];
+  showResult(BHCore.verdict(status));
+}
+function showResult(v) {
+  const r = $('result'); r.className = 'screen on ' + v.kind;
+  document.querySelectorAll('.screen').forEach(s => { if (s.id !== 'result') s.classList.remove('on'); });
+  $('resMark').textContent = v.kind === 'ok' ? '✓' : '✕';
+  $('resTitle').textContent = v.title; $('resSub').textContent = v.sub;
+  if (v.kind === 'ok') soundOk(); else if (v.kind === 'owing') soundOwing();
+  setTimeout(() => { r.className = 'screen'; show('scan'); resetScanText(); busy = false; }, v.kind === 'ok' ? 3000 : 5000);
+}
+async function startKiosk() {
+  audio(); show('scan'); busy = false;
+  try { await attach($('video')); } catch (e) { $('scanTitle').textContent = 'Camera is off'; $('scanSub').textContent = 'Allow the camera in Settings > Beachouse Check-in.'; return; }
+  if (!scanning) { scanning = true; scanLoop(); }
+}
+
+// ---------- staff access: hold the BEACHOUSE logo for 2 seconds ----------
+let holdT = null;
+$('brand').addEventListener('touchstart', () => { holdT = setTimeout(openPin, 2000); });
+$('brand').addEventListener('touchend', () => clearTimeout(holdT));
+$('brand').addEventListener('mousedown', () => { holdT = setTimeout(openPin, 2000); });
+$('brand').addEventListener('mouseup', () => clearTimeout(holdT));
+let pinEntry = '', pinFails = 0, pinLockUntil = 0;
+function openPin() { if (!cfg) return; scanning = false; pinEntry = ''; $('pinDots').textContent = ''; show('pin'); }
+['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(k => {
+  const b = document.createElement('button'); b.textContent = k; if (!k) b.style.visibility = 'hidden';
+  b.onclick = () => {
+    if (Date.now() < pinLockUntil) return;
+    if (k === '⌫') pinEntry = pinEntry.slice(0, -1); else pinEntry += k;
+    $('pinDots').textContent = '•'.repeat(pinEntry.length);
+    if (pinEntry.length >= String(cfg.pin).length) {
+      if (pinEntry === String(cfg.pin)) { pinFails = 0; openStaff(); }
+      else { pinFails++; pinEntry = ''; $('pinDots').textContent = 'Wrong PIN'; if (pinFails >= 5) { pinLockUntil = Date.now() + 60000; pinFails = 0; } }
+    }
+  };
+  $('pinPad').appendChild(b);
+});
+$('pinCancel').onclick = () => startKiosk();
+function staffIdle() { clearTimeout(staffTimer); staffTimer = setTimeout(() => startKiosk(), 120000); }
+document.addEventListener('touchstart', () => { if (!scanning && cfg && !$('scan').classList.contains('on')) staffIdle(); }, { passive: true });
+function openStaff() {
+  scanning = false; staffIdle(); show('staff');
+  const n = store.all().length; $('staffNote').textContent = n + ' member' + (n === 1 ? '' : 's') + ' set up for face check-in on this iPad.';
+}
+$('staffExit').onclick = () => { clearTimeout(staffTimer); startKiosk(); };
+$('testOk').onclick = soundOk; $('testBad').onclick = soundOwing;
+$('goSetup').onclick = () => openSetup();
+
+// ---------- enrolment ----------
+let picked = null, samples = [], capRunning = false;
+$('goEnrol').onclick = () => { $('q').value = ''; $('results').innerHTML = ''; show('search'); $('q').focus(); };
+$('searchBack').onclick = openStaff;
+let qT = null;
+$('q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(doSearch, 350); });
+async function doSearch() {
+  const q = $('q').value.trim(); const box = $('results');
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  box.innerHTML = '<div class="row">Searching…</div>';
+  try {
+    const { clients } = await (await api('search?q=' + encodeURIComponent(q))).json();
+    box.innerHTML = '';
+    if (!clients.length) box.innerHTML = '<div class="row">No one found in Mindbody.</div>';
+    const enrolled = new Set(store.all().map(m => String(m.clientId)));
+    clients.forEach(c => {
+      const row = document.createElement('div'); row.className = 'row';
+      const t = document.createElement('div'); t.textContent = c.name;
+      const s = document.createElement('small'); s.textContent = [c.hint, enrolled.has(String(c.id)) ? 'already set up (will replace)' : ''].filter(Boolean).join(' \u00b7 '); t.appendChild(s);
+      const b = document.createElement('button'); b.textContent = 'Choose'; b.onclick = () => { picked = c; $('consentName').textContent = 'Face check-in for ' + c.name.split(' ')[0]; show('consent'); };
+      row.append(t, b); box.appendChild(row);
+    });
+  } catch (e) { box.innerHTML = '<div class="row">Couldn\u2019t reach Mindbody (' + String(e.message) + ').</div>'; }
+}
+$('consentNo').onclick = () => { picked = null; openStaff(); };
+$('consentYes').onclick = () => { picked.consentAt = Date.now(); beginCapture(); };
+$('capRetry').onclick = () => beginCapture();
+$('capCancel').onclick = () => { capRunning = false; picked = null; openStaff(); };
+async function beginCapture() {
+  samples = []; $('capResult').style.display = 'none'; $('capTitle').textContent = 'Look at the camera'; $('capSub').textContent = 'Turn your head slightly left and right.';
+  show('capture'); await attach($('video2')); capRunning = true; captureLoop();
+}
+async function captureLoop() {
+  if (!capRunning) return;
+  const v = $('video2'); let f = null;
+  try { if (v.readyState >= 2) f = await faceIn(v, ssdOpts); } catch (e) { console.log(e); }
+  if (f && f.count > 1) $('capSub').textContent = 'Only one person in view, please.';
+  else if (f && f.face && f.big < .2) $('capSub').textContent = 'Come a little closer.';
+  else if (f && f.face) {
+    samples.push(Array.from(f.face.descriptor)); $('capSub').textContent = 'Got ' + samples.length + ' of 5…';
+    if (samples.length >= 5) { capRunning = false; return finishCapture(); }
+  }
+  setTimeout(captureLoop, 450);
+}
+async function finishCapture() {
+  const mean = BHCore.meanDescriptor(samples);
+  $('capTitle').textContent = picked.name; $('capSub').textContent = ''; $('capResult').style.display = 'block';
+  const notes = [];
+  // Same face already saved under someone else?
+  const other = BHCore.bestMatch(mean, store.all().filter(m => String(m.clientId) !== String(picked.id)), 0.45, 0);
+  if (other) notes.push('This face already matches ' + other.member.name + ' on this iPad. Check you chose the right member.');
+  // Compare with the photo on their Mindbody profile, if there is one.
+  $('photoPill').innerHTML = '';
+  if (picked.hasPhoto) {
+    try {
+      const blob = await (await api('photo?clientId=' + encodeURIComponent(picked.id))).blob();
+      const img = await faceapi.bufferToImage(blob);
+      const pf = await faceIn(img, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 }));
+      if (pf.face) {
+        const verdict = BHCore.photoVerdict(BHCore.distance(mean, Array.from(pf.face.descriptor)));
+        const label = { match: 'Matches their Mindbody photo', unsure: 'Not sure it matches their Mindbody photo', different: 'Doesn\u2019t match their Mindbody photo' }[verdict];
+        $('photoPill').innerHTML = '<span class="pill ' + verdict + '"></span>'; $('photoPill').firstChild.textContent = label;
+        if (verdict !== 'match') notes.push('Check their ID before saving.');
+      } else notes.push('Their Mindbody photo has no clear face, so check their ID before saving.');
+    } catch (e) { notes.push('Couldn\u2019t load their Mindbody photo, so check their ID before saving.'); }
+  } else notes.push('No photo on their Mindbody profile, so check their ID before saving.');
+  $('capNote').textContent = notes.join(' ');
+}
+$('capSave').onclick = () => {
+  const mean = BHCore.meanDescriptor(samples);
+  store.upsert({ clientId: String(picked.id), name: picked.name, samples: [mean, ...samples], consentAt: picked.consentAt, lastSeen: Date.now() });
+  const who = picked.name; picked = null; samples = []; openStaff(); $('staffNote').textContent = who + ' is set up for face check-in.';
+};
+
+// ---------- member list ----------
+$('goMembers').onclick = () => { $('mq').value = ''; renderMembers(); show('members'); };
+$('mq').addEventListener('input', renderMembers);
+$('membersBack').onclick = openStaff;
+function renderMembers() {
+  const f = $('mq').value.trim().toLowerCase(); const box = $('memberList'); box.innerHTML = '';
+  const all = store.all().sort((a, b) => a.name.localeCompare(b.name));
+  $('membersTitle').textContent = all.length + ' members on this iPad';
+  all.filter(m => !f || m.name.toLowerCase().includes(f)).forEach(m => {
+    const row = document.createElement('div'); row.className = 'row';
+    const t = document.createElement('div'); t.textContent = m.name;
+    const s = document.createElement('small'); s.textContent = 'Agreed ' + new Date(m.consentAt).toLocaleDateString('en-AU') + ' \u00b7 last seen ' + new Date(m.lastSeen).toLocaleDateString('en-AU'); t.appendChild(s);
+    const b = document.createElement('button'); b.className = 'danger'; b.textContent = 'Delete';
+    b.onclick = () => { if (b.dataset.sure) { store.remove(m.clientId); renderMembers(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; } };
+    row.append(t, b); box.appendChild(row);
+  });
+}
+$('wipeAll').onclick = () => { const b = $('wipeAll'); if (b.dataset.sure) { store.clear(); b.dataset.sure = ''; b.textContent = 'Delete all'; renderMembers(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete everyone'; } };
+
+// ---------- setup ----------
+function openSetup() {
+  scanning = false; show('setup');
+  $('cfgServer').value = (cfg && cfg.server) || 'https://app.beachousebondi.com'; $('cfgKey').value = (cfg && cfg.key) || ''; $('cfgPin').value = ''; $('cfgMsg').textContent = cfg ? 'Leave the PIN empty to keep the current one.' : '';
+}
+$('cfgSave').onclick = async () => {
+  const pin = $('cfgPin').value.trim();
+  const next = { server: $('cfgServer').value.trim() || 'https://app.beachousebondi.com', key: $('cfgKey').value.trim(), pin: pin || (cfg && cfg.pin), threshold: (cfg && cfg.threshold) || 0.45 };
+  if (!/^\d{4,8}$/.test(String(next.pin || ''))) { $('cfgMsg').textContent = 'Choose a staff PIN of 4 to 8 digits.'; return; }
+  if (!next.key) { $('cfgMsg').textContent = 'Enter the kiosk key.'; return; }
+  $('cfgMsg').textContent = 'Testing…';
+  const old = cfg; cfg = next;
+  try { await api('ping'); localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); $('cfgMsg').textContent = 'Connected to Mindbody.'; setTimeout(() => show('start'), 600); }
+  catch (e) { cfg = old; $('cfgMsg').textContent = 'Couldn\u2019t connect: ' + e.message + '. Check the server and kiosk key.'; }
+};
+$('startBtn').onclick = () => startKiosk();
+
+// ---------- boot ----------
+(async () => {
+  try {
+    await faceapi.tf.setBackend('webgl').catch(() => faceapi.tf.setBackend('cpu')); await faceapi.tf.ready();
+    await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri('models'), faceapi.nets.ssdMobilenetv1.loadFromUri('models'),
+      faceapi.nets.faceLandmark68Net.loadFromUri('models'), faceapi.nets.faceRecognitionNet.loadFromUri('models')]);
+    const removed = store.prune(); if (removed) console.log('removed', removed, 'members not seen for 12 months');
+    if (cfg) show('start'); else openSetup();
+  } catch (e) { $('loadMsg').textContent = 'Couldn\u2019t load face check-in: ' + e.message; }
+})();
+</script>
+</body>
+</html>
