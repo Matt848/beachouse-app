@@ -574,7 +574,7 @@ function seed(){
   for(let w=2;w<10;w++){rec.push({r:'sauna',date:dayISO(w*7),mins:15},{r:'plunge',date:dayISO(w*7),mins:3});if(w%2)rec.push({r:'bath38',date:dayISO(w*7+3),mins:20});if(w%3===0)rec.push({r:'massage',date:dayISO(w*7+2),mins:60});}
   return {mb:{plan:'Unlimited Gym + 38°',price:'$89 a week',next:dayISO(-5),visits:11,status:'Active'},onboarded:true,wear:null,sleep,food,dexa:[{date:dayISO(110),v:{bf:22.4,lean:63.1,fat:18.9,vat:640,bone:0.8}},{date:dayISO(18),v:{bf:20.1,lean:64.6,fat:16.8,vat:560,bone:0.9,la:3.5,ra:3.8,ll:10.9,rl:11.6,tr:31.2}}],bloods:[{date:dayISO(120),v:{hb:148,ferritin:120,iron:18,b12:310,vitd:58,glucose:5.1,hba1c:5.3,chol:5.4,ldl:3.2,hdl:1.2,trig:1.4,alt:31,egfr:96,crp:1.2,tsh:1.8,testo:16}},{date:dayISO(20),v:{hb:151,ferritin:135,iron:20,b12:340,vitd:44,glucose:4.9,hba1c:5.2,chol:5.6,ldl:3.3,hdl:1.3,trig:1.1,alt:28,egfr:98,crp:0.9,tsh:1.7,testo:18}}],sex:'m',name:'Matt',goal:'build',plan:'start',planDay:0,logs,rec,example:true,bw:[[dayISO(35),88.2],[dayISO(28),87.6],[dayISO(21),87.1],[dayISO(14),86.4],[dayISO(7),86.0],[dayISO(0),85.5]]};
 }
-const MB_BASE=(location.hostname==='app.beachousebondi.com'?'':'https://app.beachousebondi.com')+'/api/mindbody',MB_KEY='bh_mb_sid';let MB_LIVE=false;
+const API_HOST='https://beachouse-app.matty-462.workers.dev',API_BASE=(location.origin===API_HOST?'':API_HOST);const MB_BASE=API_BASE+'/api/mindbody',MB_KEY='bh_mb_sid';let MB_LIVE=false;
 (function(){const m=(location.hash||'').match(/^#mb=([a-z0-9]+)$/);if(m){if(m[1]!=='error'){try{localStorage.setItem(MB_KEY,m[1]);}catch(e){}}else window.__mbErr=true;history.replaceState(null,'',location.pathname+location.search);}})();
 let S=load();setTimeout(mbRefresh,0);
 let tab=(location.hash||'').replace('#','')||'home';if(!/^(home|train|bath|medical|crew|club|progress)$/.test(tab))tab=/pick=/.test(location.hash)?'train':'home';const deep=(location.hash.match(/m=([a-z0-9-]+)/)||[])[1];if(deep)tab='home';
@@ -779,7 +779,7 @@ const PANELS=[
 // ClearLabs (clearlabs.com.au) - wholesale blood testing; every result is reviewed by their GP. Half-built 19 Nov 2026.
 // Stage 1 (now): each panel opens a ClearLabs payment link, member pays ClearLabs directly. Paste the links into payLinks.
 // Stage 2 (after the call with Quentin): set live:true. Orders go through /api/clearlabs/order on the Worker and results flow back into the app.
-const CLEARLABS={name:'ClearLabs',live:false,api:(location.hostname.endsWith('github.io')?'https://app.beachousebondi.com':'')+'/api/clearlabs',
+const CLEARLABS={name:'ClearLabs',live:false,api:API_BASE+'/api/clearlabs',
  payLinks:{essentials:'',performance:'',full:''},
  // ClearLabs marker code -> app marker id. Confirm codes with ClearLabs.
  codes:{HB:'hb',FERR:'ferritin',FE:'iron',B12:'b12',VITD:'vitd',GLU:'glucose',HBA1C:'hba1c',CHOL:'chol',LDL:'ldl',HDL:'hdl',TRIG:'trig',ALT:'alt',EGFR:'egfr',CRP:'crp',TSH:'tsh',TESTO:'testo'}};
@@ -865,8 +865,8 @@ function coachContext(){const t=weekTotals('week');const lt=lastTest();const fla
   return `Member context: name ${S.name||'unknown'}; goal ${GOALS[S.goal||'build'].label}; ${S.days||3} training days a week; focus ${FOCUS[S.focus||'balanced'].label}; injuries ${(S.injuries||[]).map(k=>INJURIES[k]).join(', ')||'none'}; this week ${t.workouts} workouts, ${t.heat} min heat, ${t.cold} min cold; recent sets: ${recent||'none'}; blood markers outside range: ${flagged.join(', ')||'none recorded'}; app suggestions from results: ${resultTips().map(x=>x.title).join(', ')||'none'}; food focus: ${appliedFood().map(k=>FOOD_FOCUS[k].t).join(', ')||'none'}; DEXA suggestions pending: ${dexaSuggestions().map(x=>x.title).join(', ')||'none'}; wearable: ${S.wear?DEVICES[S.wear]+' recovery '+WEAR_DEMO.recovery+'%, HRV '+WEAR_DEMO.hrv+' ms, sleep '+WEAR_DEMO.sleep+' h':'none connected'}.`;}
 async function askCoach(history,onText){
   const sys=COACH_RULES+'\n\n'+coachContext();
-  if(location.protocol.startsWith('http')&&!/claude|claudeusercontent/.test(location.host)){
-    const r=await fetch('/api/coach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({system:sys,messages:history})});
+  if(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()||location.protocol.startsWith('http')&&!/claude|claudeusercontent/.test(location.host)){
+    const r=await fetch(API_BASE+'/api/coach',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({system:sys,messages:history})});
     if(!r.ok)throw new Error('coach_unavailable');const j=await r.json();return j.text;}
   const sample=window.claude&&await window.claude.use('sample');if(!sample)throw new Error('coach_unavailable');
   const msgs=[{role:'user',content:sys+'\n\nReply to the member’s latest message. Conversation follows.'},{role:'assistant',content:'Understood.'},...history];
@@ -2220,7 +2220,7 @@ if(/[?&]shots=1/.test(location.search))window.__app={S:()=>S,user:u=>{USER=u;},g
 // ---------- Ad and organic attribution (added 16 Nov 2026) ----------
 // Fill in the IDs below to switch each platform on. Leave blank to keep it off.
 // metaAppId is the Beachouse App on Meta for Developers (used later for the Instagram Story sticker in the App Store build).
-const TRACK={metaPixel:'',ga4:'',googleAds:'',googleAdsCheckoutLabel:'',tiktokPixel:'',metaAppId:'1949031732729226',host:'https://app.beachousebondi.com',endpoint:'/api/track'};
+const TRACK={metaPixel:'',ga4:'',googleAds:'',googleAdsCheckoutLabel:'',tiktokPixel:'',metaAppId:'1949031732729226',host:'https://beachouse-app.matty-462.workers.dev',endpoint:'/api/track'};
 const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
 function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e){return null;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
