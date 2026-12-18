@@ -7,8 +7,11 @@
 //   MB_STAFF_USERNAME  a Mindbody staff login that can view clients (make a "Check-in iPad" staff member)
 //   MB_STAFF_PASSWORD  that staff member's password
 //   KIOSK_KEY          any long random text; typed once into the iPad's setup screen
+//   REVIEW_KEY         optional, a different long random text given only to Apple's App Review.
+//                      With it the app works against two made-up demo members and never touches Mindbody.
 // Vars: MB_SITE_ID = 5737058. KV binding: KIOSK_KV (caches the staff token for 6 days).
 //
+// Public page (no key): GET /api/kiosk/privacy  -> the app's privacy policy (App Store needs a public URL)
 // Routes (all need header  x-kiosk-key: <KIOSK_KEY>):
 //   GET /api/kiosk/ping                -> { ok: true } when keys work
 //   GET /api/kiosk/status?clientId=ID  -> { ok, reason, name, plan }   reason: active | no_membership | owing
@@ -18,6 +21,27 @@
 const MB_API = 'https://api.mindbodyonline.com/public/v6';
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, OPTIONS', 'access-control-allow-headers': 'content-type, x-kiosk-key' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...CORS } });
+
+const PRIVACY = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beachouse Check-in privacy policy</title><style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.55;color:#111}h1{font-size:28px}h2{font-size:19px;margin-top:28px}</style></head><body>
+<h1>Beachouse Check-in privacy policy</h1>
+<p>Beachouse Check-in is the iPad app at the Beachouse gym front desk in Bondi. Members can choose to check in with their face instead of at the desk. This page explains what the app keeps and why.</p>
+<h2>It's optional</h2><p>Face check-in is only set up for a member who agrees on the iPad after reading what it does. Members who say no check in at the desk as before.</p>
+<h2>What is kept</h2><p>When a member agrees, the iPad turns a few camera frames into a set of numbers that describe their face (a face template). The app keeps that template, the member's first name and their Mindbody member number. It does not keep photos or video. The camera picture is only used on the iPad while the screen is open and is never saved or sent anywhere.</p>
+<h2>Where it is kept</h2><p>Face templates are stored only on the front desk iPad. They are not sent to Mindbody, Beachouse's servers, Apple or anyone else, and they are not used for any other purpose.</p>
+<h2>What is sent</h2><p>At check-in the iPad sends only the member's Mindbody member number to Beachouse's own server, which asks Mindbody whether the membership is active and whether the account is up to date. When staff set up a new member, the app may load that member's existing Mindbody profile photo once, to check the right person was chosen. That photo is not stored.</p>
+<h2>How long</h2><p>A template is deleted automatically if the member doesn't check in for 12 months. A member can ask reception to delete it at any time, and staff can delete it straight away from the app.</p>
+<h2>Questions</h2><p>Ask at the Beachouse reception desk in Bondi.</p>
+</body></html>`;
+
+// Made-up members for Apple's App Review. Never real people, never sent to Mindbody.
+const DEMO = { 'demo-1': { name: 'Alex', plan: 'Demo membership', reason: 'active' }, 'demo-2': { name: 'Jordan', plan: '', reason: 'owing' } };
+function demo(route, id, url) {
+  if (route === 'ping') return json({ ok: true, demo: true });
+  if (route === 'status') { const d = DEMO[id]; return d ? json({ ok: d.reason === 'active', reason: d.reason, name: d.name, plan: d.plan }) : json({ error: 'not_found' }, 404); }
+  if (route === 'search') return json({ clients: Object.entries(DEMO).map(([cid, d]) => ({ id: cid, name: d.name + ' (demo)', hint: d.reason === 'active' ? 'demo, active' : 'demo, owes money', hasPhoto: false })) });
+  return json({ error: 'not_found' }, 404);
+}
 
 function sameText(a, b) {   // constant-time compare for the kiosk key
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
@@ -50,8 +74,15 @@ async function mb(env, site, path, raw = false) {
 
 export async function handleKiosk(request, env, url) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  if (url.pathname.replace(/\/$/, '') === '/api/kiosk/privacy')
+    return new Response(PRIVACY, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+  const given = request.headers.get('x-kiosk-key') || '';
+  if (env.REVIEW_KEY && sameText(given, env.REVIEW_KEY)) {
+    const r = url.pathname.replace(/^\/api\/kiosk\/?/, ''), cid = (url.searchParams.get('clientId') || '').trim();
+    return demo(r, cid, url);
+  }
   if (!env.KIOSK_KEY || !env.MB_API_KEY || !env.MB_STAFF_USERNAME) return json({ error: 'not_configured' }, 503);
-  if (!sameText(request.headers.get('x-kiosk-key') || '', env.KIOSK_KEY)) return json({ error: 'bad_key' }, 401);
+  if (!sameText(given, env.KIOSK_KEY)) return json({ error: 'bad_key' }, 401);
   const site = String(env.MB_SITE_ID || '5737058');
   const route = url.pathname.replace(/^\/api\/kiosk\/?/, '');
   const id = (url.searchParams.get('clientId') || '').trim();
