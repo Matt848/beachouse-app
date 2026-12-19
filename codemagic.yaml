@@ -155,7 +155,7 @@ workflows:
         APP_STORE_APPLE_ID: 6848947146   # Beachouse Check-in in App Store Connect
         APP_VERSION: "1.0"
       node: 20
-      xcode: latest
+      xcode: 26.6 # Xcode 27 builds crash on launch with Capacitor 6 (no UIScene life cycle); 26.x builds launch fine
       cocoapods: default
     scripts:
       - name: Install
