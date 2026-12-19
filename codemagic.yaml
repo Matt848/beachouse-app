@@ -15,7 +15,7 @@ workflows:
         APP_STORE_APPLE_ID: 6835252594   # Beachouse Health Club in App Store Connect
         APP_VERSION: "1.1"               # version shown on the App Store; raise for each store update
       node: 20
-      xcode: latest
+      xcode: 26.6   # iOS 27 SDK (Xcode 27) needs the UIScene life cycle, which Capacitor 6 lacks; 26.x builds launch fine
       cocoapods: default
     scripts:
       - name: Install
