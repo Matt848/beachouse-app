@@ -13,7 +13,7 @@ workflows:
         bundle_identifier: com.beachousebondi.app
       vars:
         APP_STORE_APPLE_ID: 6835252594   # Beachouse Health Club in App Store Connect
-        APP_VERSION: "1.1"               # version shown on the App Store; raise for each store update
+        APP_VERSION: "1.2"               # version shown on the App Store; raise for each store update
       node: 20
       xcode: 26.6   # iOS 27 SDK (Xcode 27) needs the UIScene life cycle, which Capacitor 6 lacks; 26.x builds launch fine
       cocoapods: default
@@ -44,6 +44,9 @@ workflows:
           /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes array" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :LSApplicationQueriesSchemes:0 string 'instagram-stories'" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST || true
+          # 1.2: Mindbody sign-in opens in Safari and comes back to the app on com.beachousebondi.app://mb
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLName string com.beachousebondi.app" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string com.beachousebondi.app" $PLIST || true
       - name: Signing
         script: xcode-project use-profiles
       - name: Build number
