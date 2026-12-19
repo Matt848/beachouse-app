@@ -1912,8 +1912,9 @@ function mbRefresh(){const sid=mbSid();
 // ================= Members only (1.2, 20 Dec 2026): Mindbody sign-in before anything shows =================
 // Sign in with the email or Google login on the member's Beachouse Mindbody account (not Sign in with Apple, which hides the email).
 // Payment failed or membership lapsed: the member is blocked and sent to Mindbody's own site to fix it (no in-app retry payment).
-const MB_PAY_URL='https://clients.mindbodyonline.com/classic/ws?studioid=5737058';
-const MB_PAY_STEPS=['Tap <b>Update payment on Mindbody</b> and sign in with the same email or Google login.','Open your account and go to your payment details. Add a new card or update the old one.','If it shows an amount owing, pay it there.','Come back here and tap <b>I\'ve updated it</b>.'];
+// Same page and steps as the Beachouse website's failed-payment screen (agreed 20 Dec).
+const MB_PAY_URL='https://clients.mindbodyonline.com/consumermyinfo?studioid=5737058';
+const MB_PAY_STEPS=['Tap <b>Update payment on Mindbody</b>.','Sign in with the email you use for Beachouse.','Go to <b>My Info</b>, then <b>Profile</b>. Under <b>Billing Information</b>, tap <b>Edit</b>, add your card and save.','Reception then puts the missed payment through.','Come back here and tap <b>I\'ve updated it</b>.'];
 function mbGateSkip(){return /[?&]shots=1/.test(location.search);}
 function mbGateOffline(){if(S.mbAccess&&S.mbAccess.access==='ok'&&Date.now()-S.mbAccess.at<7*864e5){mbGateClose();return;}mbGate('offline');}
 function mbGateClose(){const g=document.getElementById('mbGate');if(g)g.remove();}
@@ -1950,7 +1951,7 @@ function mbGate(mode,d){if(mbGateSkip())return;d=d||{};let g=document.getElement
      <button class="btn gold block" data-g="switch">Sign in with a different login</button>${join}`,
    apple:`<h1>Please use your <em>email</em></h1><p class="muted">Sign in with Apple hides your email, so we can't match it to your Beachouse membership. Sign in again with your email or Google.</p>
      <button class="btn gold block" data-g="switch">Sign in again</button>`,
-   payment_failed:`<h1>Your payment <em>didn't go through</em></h1><p class="muted">Your membership is on hold until your payment details are updated${d.owing?' and the '+esc(d.owing)+' owing is paid':''}. Please sort it on Mindbody's own site:</p>
+   payment_failed:`<h1>Your payment <em>didn't go through</em></h1><p class="muted">Your last membership payment didn't go through.${d.owing?' '+esc(d.owing)+' is owing.':''} The app, scanning in, 38° bookings and your wallet pass are paused until it's paid. Update your card on Mindbody's own site:</p>
      <ol class="muted" style="font-size:14px;padding-left:20px;margin:0;display:grid;gap:6px">${MB_PAY_STEPS.map(x=>'<li>'+x+'</li>').join('')}</ol>
      <a class="btn gold block" href="${MB_PAY_URL}" target="_blank" rel="noopener">Update payment on Mindbody</a>
      <button class="btn ghost block" data-g="again">I've updated it</button><p class="muted" style="font-size:12px;text-align:center">Stuck? Ask at the front desk.</p>${out}`,
