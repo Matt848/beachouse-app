@@ -527,10 +527,24 @@ const FAQS=[
 // Predicted busyness 0–1 by hour (6am–9pm). Replaced with real check-in data once Mindbody is linked.
 // Opening hours by weekday (0 = Sunday): [open hour, closing hour]. Weekends 7am to 5:30pm, Friday to 8pm, Mon-Thu to 9pm.
 const OPEN={0:[7,17.5],1:[6,21],2:[6,21],3:[6,21],4:[6,21],5:[6,20],6:[7,17.5]};
-function busyCurve(day){const wk=day>=1&&day<=5;const [o,c]=OPEN[day];const out=[];for(let h=o;h<c;h++){let v;
+function busyModel(day){const wk=day>=1&&day<=5;const [o,c]=OPEN[day];const out=[];for(let h=o;h<c;h++){let v;
  if(wk){v=.2+.7*Math.exp(-((h-7)**2)/2)+.75*Math.exp(-((h-18)**2)/2.2)+.25*Math.exp(-((h-12.5)**2)/1.5);if(day===5&&h>=17)v*=.6;}
  else{v=.15+.8*Math.exp(-((h-9)**2)/3.5);}
  out.push([h,Math.min(1,v)]);}return out;}
+// Live busy times (1.2): averages of members scanning in with the app over the last 8 weeks, from the app server.
+// Until there are 2 weeks of check-ins it keeps the predicted curve above.
+let BUSY=null;
+function busyReal(){return !!(BUSY&&BUSY.weeks>=2&&BUSY.avg&&Object.keys(BUSY.avg).length);}
+function busyPeak(){let p=0;Object.values(BUSY.avg).forEach(a=>a.forEach(v=>{if(v>p)p=v;}));return p||1;}
+function busyCurve(day){const model=busyModel(day);if(!busyReal()||!BUSY.avg[day])return model;const pk=busyPeak();
+  return model.map(([h,v])=>{let r=Math.min(1,(BUSY.avg[day][h]||0)/pk);
+    if(day===BUSY.wd&&h===BUSY.hour){const live=Math.min(1,Math.max(BUSY.now,BUSY.prev*.6)/pk);r=Math.max(r*.5+live*.5,live);}
+    return [h,r];});}
+function busyFetch(){fetch(API_BASE+'/api/busy').then(r=>r.ok?r.json():null).then(d=>{if(d&&d.avg){const was=busyReal();BUSY=d;if(busyReal()||was){const c=document.getElementById('busycard');if(c&&!document.querySelector('.sheet')&&typeof busyNowCard==='function'){const t=document.createElement('div');t.innerHTML=busyNowCard();c.replaceWith(t.firstElementChild);}}}}).catch(()=>{});}
+setTimeout(busyFetch,1500);setInterval(()=>{if(!document.hidden)busyFetch();},5*60*1000);
+function busyInfo(){return busyReal()?`Live from members scanning in with the app over the last ${Math.min(BUSY.weeks,8)} weeks, updated with check-ins from the last hour.`:'Predicted from typical gym traffic for each hour. It switches to live check-in numbers once enough members are scanning in with the app.';}
+function busyCheckin(){const sid=mbSid&&mbSid();if(!sid)return;const n=new Date(),[o,c]=OPEN[n.getDay()],h=n.getHours()+n.getMinutes()/60;if(h<o-.25||h>c)return;
+  fetch(API_BASE+'/api/busy/checkin',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});}
 function busyLevel(v){return v>=.7?{l:'Busy',c:'#d6735f'}:v>=.42?{l:'Not so busy',c:'var(--gold)'}:{l:'Quiet',c:'var(--good)'};}
 const hLabel=h=>{const hh=Math.floor(h),x=hh%12||12;return x+(h%1?':30':'')+(hh<12?'am':'pm');};
 function quietest(day){const pts=busyCurve(day);let best=null;for(let i=0;i+2<pts.length;i++){const a=(pts[i][1]+pts[i+1][1]+pts[i+2][1])/3;if(!best||a<best.a)best={a,h:pts[i][0]};}return best?`${hLabel(best.h)} – ${hLabel(Math.min(best.h+3,OPEN[day][1]))}`:'';}
@@ -1068,7 +1082,7 @@ function viewBath(){
 
 let clubView='join';
 function busyChart(day,h=90){const pts=busyCurve(day);const now=new Date();const nowH=now.getHours();const today=day===now.getDay();
- return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="Predicted busy times">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
+ return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="${busyReal()?'Busy times':'Predicted busy times'}">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
  <div class="row between muted" style="font-size:10px"><span>${hLabel(pts[0][0])}</span><span>${hLabel(pts[Math.floor(pts.length/2)][0])}</span><span>${hLabel(pts[pts.length-1][0])}</span></div>
  <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Not so busy</span><span><i style="background:#d6735f"></i>Busy</span></div>`;}
 let busyDay=new Date().getDay();
@@ -1297,7 +1311,7 @@ function busyState(){const now=new Date();const d=now.getDay();const [o,c]=OPEN[
   return {open,L:busyLevel(v),d,nd,label,o,c,h};}
 function busyPill(){const b=busyState();return `<button class="livepill" data-act="busyinfo" aria-label="Gym status"><span class="dot" style="background:${b.open?b.L.c:'var(--muted)'}"></span><span id="livetxt">${b.open?b.L.l+' now':'Closed now'}</span></button>`;}
 function busyNowCard(){const b=busyState();
-  return `<section class="card" id="busycard"><div class="row between"><h2>Busy times${ib('Predicted from typical gym traffic for each hour. It will switch to live check-in numbers once Mindbody is connected.')}</h2>${busyPill()}</div>
+  return `<section class="card" id="busycard"><div class="row between"><h2>Busy times${ib(busyInfo())}</h2>${busyPill()}</div>
   <p class="muted" style="font-size:13px">${b.open?'Open until '+hLabel(b.c)+'. Quietest today: '+quietest(b.d)+'.':'Opens '+hLabel(OPEN[b.nd][0])+' '+b.label.toLowerCase()+'. Quietest '+b.label.toLowerCase()+': '+quietest(b.nd)+'.'}</p>
   ${b.open?'':`<p class="tag" style="margin-top:2px">${b.label} · ${new Date(Date.now()+(b.nd===b.d?0:864e5)).toLocaleDateString('en-AU',{weekday:'long'})}</p>`}
   ${busyChart(b.nd,64)}</section>`;}
@@ -1557,7 +1571,7 @@ const SCIENCE=[
  {t:'Veg and fruit',b:'Australian guidelines are 6 serves of veg for men and 5 for women (19 to 50), plus 2 fruit. Colourful plants bring fibre, vitamins and antioxidants that support recovery and gut health.',a:'Your veg and fruit targets follow these serves.',src:'Australian Dietary Guidelines'},
  {t:'How your weights go up',b:'Muscles grow when the challenge slowly increases. Alternating heavier and lighter days, and adjusting to how a session felt, keeps progress steady without burning out.',a:'If you beat your target, the weight goes up. If it felt hard, it holds. After 2+ weeks off it drops 10%. If the muscle is under 60% recovered, it’s 10% lighter today.',src:'Progressive overload: Kraemer & Ratamess 2004'},
  {t:'Rest between sets',b:'Longer rests (2 to 3 minutes) let you lift heavier for strength. Shorter rests (45 to 90 seconds) suit muscle building and fitness. Big leg lifts need a little longer.',a:'Your rest timer is set by your goal, plus 30 seconds on big leg lifts.',src:'Schoenfeld 2016; ACSM 2009'},
- {t:'Busy times',b:'Predicted from typical gym traffic: early mornings and after work are busiest, mid-morning to mid-afternoon is quietest.',a:'This becomes live check-in data once Mindbody is connected.',src:'Beachouse opening hours'},
+ {t:'Busy times',b:'Built from members scanning in with the app: early mornings and after work are usually busiest, mid-morning to mid-afternoon is quietest.',a:'Until enough members are scanning in, it shows a prediction from typical gym traffic.',src:'Beachouse app check-ins'},
  {t:'VO2 max',b:'VO2 max measures how much oxygen your body can use at full effort. Higher fitness is linked with a longer, healthier life, and it improves with 2 to 3 cardio sessions a week.',a:'Your result is rated against typical ranges for your age and sex. A low result can add cardio finishers to your sessions.',src:'ACSM fitness norms; Mandsager 2018 (JAMA Netw Open)'},
  {t:'Resting metabolism',b:'Your resting metabolic rate is the energy you burn doing nothing. Multiplied by your activity level it gives your daily calorie needs.',a:'Your calorie guide is resting rate \u00d7 1.5, then 15% less to lean out or 10% more to build muscle.',src:'Indirect calorimetry; Harris-Benedict activity factors'},
  {t:'Blood sugar',b:'Big swings in blood sugar can leave you tired and hungry. Eating protein and veg before carbs and walking after meals both flatten the spike.',a:'Glucose monitor results can add food tips and post-meal walks.',src:'Buffey 2022 (Sports Med); Shukla 2015 (Diabetes Care)'},
@@ -1666,7 +1680,23 @@ const SOON={coach:true,wear:false,services:false,orderblood:true,dexabook:true};
 function soon(html,label){if(isStore())return '';return `<div class="soon" aria-disabled="true" data-soon="${label||'Coming soon'}">${html}</div>`;}
 // ================= Member card: added once, staff reset only =================
 const STAFF_PIN='2026'; // change before launch; front-desk staff use it to reset a member's barcode
-function cardSheet(){const id=S.barcode||'';if(id&&recordVisit()){setTimeout(()=>toast('Visit recorded for today'),300);setTimeout(render,0);}
+function mbCardSheet(){const id=S.barcode||'',ok=S.mbAccess&&S.mbAccess.access==='ok';
+  if(!ok){mbRefresh();return;}
+  if(recordVisit()){setTimeout(()=>toast('Visit recorded for today'),300);setTimeout(render,0);}busyCheckin();
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),android=/Android/.test(navigator.userAgent);
+  const wallet=ios?'Add to Apple Wallet':android?'Add to Google Wallet':'Add to Wallet';
+  if(!S.mbPhoto){openSheet(`<p class="tag">Member card</p><h1 style="font-size:28px">Add your <em>photo</em> first</h1>
+    <p class="muted" style="font-size:14px">Your member card and wallet pass need a profile photo, so the front desk can see it's you.</p>
+    <ol class="muted" style="font-size:14px;padding-left:20px;margin:0;display:grid;gap:6px"><li>Tap <b>Add my photo</b> and log in to your Beachouse account.</li><li>Take or choose a clear photo of your face.</li><li>Come back here and tap <b>I've added it</b>.</li></ol>
+    <a class="btn gold block" href="${SITE}/my-account" target="_blank" rel="noopener">Add my photo</a><button class="btn ghost block" id="cphoto">I've added it</button>`,
+    s=>{extLinks(s);s.querySelector('#cphoto').onclick=()=>{closeSheet();mbRefresh();setTimeout(()=>{if(S.mbPhoto)mbCardSheet();else toast('No photo yet. It can take a minute to show.');},2500);};});return;}
+  openSheet(`<div class="mcard"><div class="row between" style="align-items:flex-start"><div class="wordmark" style="color:#15120c">BΞACHOUSΞ<small style="color:#6f6656">HEALTH CLUB</small></div>
+     <img src="${esc(S.mbPhoto)}" alt="Member photo" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid #fff" onerror="this.style.display='none'"></div>
+     <div class="mbar">${code128svg(id)}</div><div class="row between"><span><span class="tag" style="color:#6f6656">Member</span><br><b>${esc(S.name||'Member')}</b></span><span style="text-align:right"><span class="tag" style="color:#6f6656">ID</span><br><b style="font-variant-numeric:tabular-nums">${esc(id)}</b></span></div></div>
+    <p class="muted" style="font-size:13px;text-align:center">Hold this up to the scanner at the front desk. Turn your screen brightness up if it doesn't read first time.</p>
+    <a class="btn ghost block" href="${SITE}/my-account" target="_blank" rel="noopener">${wallet}</a>
+    <p class="muted" style="font-size:12px;text-align:center">${wallet} opens your Beachouse account page, where your pass is made.</p>`,extLinks);}
+function cardSheet(){if(S.mbReal&&mbSid()){mbCardSheet();return;}const id=S.barcode||'';if(id&&recordVisit()){setTimeout(()=>toast('Visit recorded for today'),300);setTimeout(render,0);}
   const inp='style="background:var(--bg);border:1px solid var(--line-2);border-radius:14px;padding:14px;color:var(--fg);font:inherit;font-size:18px;letter-spacing:.06em;text-align:center;width:100%"';
   openSheet(id?`<div class="mcard"><div class="wordmark" style="color:#15120c">BΞACHOUSΞ<small style="color:#6f6656">HEALTH CLUB</small></div>
      <div class="mbar">${code128svg(id)}</div><div class="row between"><span><span class="tag" style="color:#6f6656">Member</span><br><b>${esc(S.name||'Member')}</b></span><span style="text-align:right"><span class="tag" style="color:#6f6656">ID</span><br><b style="font-variant-numeric:tabular-nums">${esc(id)}</b></span></div></div>
@@ -1864,17 +1894,73 @@ function betaNote(){if(isStore())return '';return `<p class="beta"><b>Beta</b> $
 // ================= Home hub: membership via Mindbody (coming with member accounts) =================
 function mbSid(){try{return localStorage.getItem(MB_KEY);}catch(e){return null;}}
 function mbRefresh(){const sid=mbSid();
-  fetch(MB_BASE+'/me',{headers:sid?{authorization:'Bearer '+sid}:{}}).then(r=>{
-    if(r.status===503){MB_LIVE=false;return null;}
+  if(!sid){mbGate(window.__mbErr?'error':'signin');window.__mbErr=false;return;}
+  if(!(S.mbAccess&&S.mbAccess.access==='ok'))mbGate('checking');
+  fetch(MB_BASE+'/me',{headers:{authorization:'Bearer '+sid}}).then(async r=>{
+    if(r.status===503){MB_LIVE=false;mbGateOffline();return null;}
     MB_LIVE=true;
-    if(r.status===401){if(sid){try{localStorage.removeItem(MB_KEY);}catch(e){}}if(S.mbReal){S.mb=null;S.mbReal=false;save();}return null;}
-    if(r.status===404){if(typeof toast==='function')toast("We couldn't find a Beachouse Mindbody account for that email");return null;}
-    return r.ok?r.json():null;
-  }).then(d=>{
-    if(d&&d.status){S.mb={plan:d.plan||'Membership',price:d.price||'',next:d.next||null,visits:d.visits||0,status:d.status};S.mbReal=true;save();}
-    if(window.__mbErr&&typeof toast==='function'){window.__mbErr=false;toast("Mindbody sign-in didn't work. Please try again.");}
+    if(r.status===401){try{localStorage.removeItem(MB_KEY);}catch(e){}S.mb=null;S.mbReal=false;S.mbAccess=null;save();mbGate('signin');return null;}
+    if(r.status===404){const e=await r.json().catch(()=>({}));S.mbAccess=null;save();mbGate(e.error==='apple_relay'?'apple':'noclient',e);return null;}
+    if(!r.ok){mbGateOffline();return null;}
+    return r.json();
+  }).then(d=>{if(!d)return;
+    if(d.status){S.mb={plan:d.plan||'Membership',price:d.price||'',next:d.next||null,visits:d.visits||0,status:d.status};S.mbReal=true;}
+    S.mbAccess={access:d.access||'ok',at:Date.now()};S.mbPhoto=d.photo||'';S.mbEmail=d.email||'';if(d.barcode)S.barcode=String(d.barcode);if(d.name&&!S.name)S.name=d.name;save();
+    if(S.mbAccess.access==='ok')mbGateClose();else mbGate(S.mbAccess.access,d);
     render();
-  }).catch(()=>{});}
+  }).catch(()=>mbGateOffline());}
+// ================= Members only (1.2, 20 Dec 2026): Mindbody sign-in before anything shows =================
+// Sign in with the email or Google login on the member's Beachouse Mindbody account (not Sign in with Apple, which hides the email).
+// Payment failed or membership lapsed: the member is blocked and sent to Mindbody's own site to fix it (no in-app retry payment).
+const MB_PAY_URL='https://clients.mindbodyonline.com/classic/ws?studioid=5737058';
+const MB_PAY_STEPS=['Tap <b>Update payment on Mindbody</b> and sign in with the same email or Google login.','Open your account and go to your payment details. Add a new card or update the old one.','If it shows an amount owing, pay it there.','Come back here and tap <b>I\'ve updated it</b>.'];
+function mbGateSkip(){return /[?&]shots=1/.test(location.search);}
+function mbGateOffline(){if(S.mbAccess&&S.mbAccess.access==='ok'&&Date.now()-S.mbAccess.at<7*864e5){mbGateClose();return;}mbGate('offline');}
+function mbGateClose(){const g=document.getElementById('mbGate');if(g)g.remove();}
+const MB_APP_RETURN='com.beachousebondi.app://mb/';
+function capP(n){try{return window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins[n]||null;}catch(e){return null;}}
+// In the app, Mindbody sign-in opens in Safari, because Google won't sign people in inside an app's web view. Mindbody then sends the member back to the app.
+function mbLogin(){const B=capP('Browser');
+  if(B&&capP('App')){B.open({url:MB_BASE+'/login?return='+encodeURIComponent(MB_APP_RETURN),presentationStyle:'popover'}).catch(()=>{location.href=MB_BASE+'/login?return='+encodeURIComponent(location.origin+location.pathname);});return;}
+  location.href=MB_BASE+'/login?return='+encodeURIComponent(location.origin+location.pathname);}
+function openExt(u){const B=capP('Browser');if(B){B.open({url:u}).catch(()=>window.open(u,'_blank'));return true;}return false;}
+function extLinks(root){root.querySelectorAll('a[target="_blank"]').forEach(a=>a.addEventListener('click',e=>{if(openExt(a.href))e.preventDefault();}));}
+(function(){const A=capP('App');if(!A)return;
+  A.addListener('appUrlOpen',ev=>{const u=String(ev&&ev.url||'');if(u.indexOf(MB_APP_RETURN.slice(0,-1))!==0)return;const m=u.match(/#mb=([a-z0-9]+)/);
+    const B=capP('Browser');if(B)B.close().catch(()=>{});
+    if(m&&m[1]!=='error'){try{localStorage.setItem(MB_KEY,m[1]);}catch(e){}}else window.__mbErr=true;
+    mbRefresh();});})();
+function mbSignOut(then){const sid=mbSid();if(sid)fetch(MB_BASE+'/logout',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});try{localStorage.removeItem(MB_KEY);}catch(x){}
+  S.mb=null;S.mbReal=false;S.mbAccess=null;S.mbPhoto='';S.mbEmail='';save();if(then)then();else mbGate('signin');}
+function mbGate(mode,d){if(mbGateSkip())return;d=d||{};let g=document.getElementById('mbGate');
+  if(!g){g=document.createElement('div');g.id='mbGate';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');document.body.appendChild(g);if(typeof closeSheet==='function')closeSheet();}
+  g.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg,#0b0b0b);overflow:auto;padding:max(64px,env(safe-area-inset-top)) 24px 40px;display:flex;align-items:center';
+  const join=`<a class="btn ghost block" href="${SITE}/memberships-passes" target="_blank" rel="noopener">Not a member yet? Join Beachouse</a>`;
+  const out=`<button class="btn ghost small" data-g="out" style="align-self:center;opacity:.75">Sign out</button>`;
+  const V={
+   signin:`<h1>Members <em>only</em></h1><p class="muted">Sign in with your Beachouse Mindbody account to use the app. Use the email or Google login you joined with.</p>
+     <p class="note">Sign in with Apple can't find your membership, so please use your email or Google.</p>
+     <button class="btn gold block" data-g="in">Sign in with Mindbody</button>${join}`,
+   error:`<h1>Members <em>only</em></h1><p class="muted">Mindbody sign-in didn't work. Please try again with the email or Google login you joined with.</p>
+     <button class="btn gold block" data-g="in">Sign in with Mindbody</button>${join}`,
+   checking:`<h1>Checking your <em>membership</em></h1><p class="muted">One moment while we check your Beachouse account.</p>`,
+   offline:`<h1>Can't connect <em>right now</em></h1><p class="muted">We need to check your membership before the app opens. Check your internet and try again.</p>
+     <button class="btn gold block" data-g="again">Try again</button>${out}`,
+   noclient:`<h1>We couldn't find your <em>membership</em></h1><p class="muted">No Beachouse membership matches ${d.email?'<b>'+esc(d.email)+'</b>':'that login'}. Sign in again with the email you joined with, or ask at the front desk.</p>
+     <button class="btn gold block" data-g="switch">Sign in with a different login</button>${join}`,
+   apple:`<h1>Please use your <em>email</em></h1><p class="muted">Sign in with Apple hides your email, so we can't match it to your Beachouse membership. Sign in again with your email or Google.</p>
+     <button class="btn gold block" data-g="switch">Sign in again</button>`,
+   payment_failed:`<h1>Your payment <em>didn't go through</em></h1><p class="muted">Your membership is on hold until your payment details are updated${d.owing?' and the '+esc(d.owing)+' owing is paid':''}. Please sort it on Mindbody's own site:</p>
+     <ol class="muted" style="font-size:14px;padding-left:20px;margin:0;display:grid;gap:6px">${MB_PAY_STEPS.map(x=>'<li>'+x+'</li>').join('')}</ol>
+     <a class="btn gold block" href="${MB_PAY_URL}" target="_blank" rel="noopener">Update payment on Mindbody</a>
+     <button class="btn ghost block" data-g="again">I've updated it</button><p class="muted" style="font-size:12px;text-align:center">Stuck? Ask at the front desk.</p>${out}`,
+   lapsed:`<h1>Your membership <em>isn't active</em></h1><p class="muted">Renew your membership or buy a pass to use the app.</p>
+     <a class="btn gold block" href="${SITE}/memberships-passes" target="_blank" rel="noopener">See memberships and passes</a>
+     <button class="btn ghost block" data-g="again">I've renewed, check again</button>${out}`};
+  g.innerHTML=`<div class="stack" style="max-width:440px;width:100%;margin:0 auto;gap:14px"><div class="wordmark" aria-label="Beachouse and 38° The Bathhouse">BΞACHOUSΞ<small>× 38° THE BATHHOUSE</small></div>${V[mode]||V.signin}</div>`;
+  extLinks(g);
+  g.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const a=b.dataset.g;
+    if(a==='in')mbLogin();else if(a==='again')mbRefresh();else if(a==='switch')mbSignOut(mbLogin);else if(a==='out')mbSignOut();});}
 function hubCard(){const mb=S.mb;
   if(mb)return `<section class="card"><div class="row between"><h2>Your membership${ib('Pulled from your Beachouse Mindbody account. Change or pause your membership from the links below.')}</h2><span class="pill ${mb.status==='Active'?'pr':''}">${esc(mb.status)}</span></div>
    <div class="hubgrid"><div><span class="tag">Plan</span><b>${esc(mb.plan)}</b></div><div><span class="tag">You pay</span><b>${esc(mb.price||'-')}</b></div><div><span class="tag">Next payment</span><b>${mb.next?fmtDate(mb.next):'-'}</b></div><div><span class="tag">Visits this month</span><b>${mb.visits}</b></div></div>
@@ -2015,8 +2101,8 @@ document.addEventListener('click',e=>{
   else if(t.dataset.mood){S.mood=S.mood||{};S.mood[dayISO(0)]=t.dataset.mood;save();render();}
   else if(t.dataset.act==='guide'||t.dataset.act==='gorec'){tab='bath';location.hash=tab;render();window.scrollTo(0,0);}
   else if(t.dataset.act==='support')supportSheet();
-  else if(t.dataset.act==='mblogin'){location.href=MB_BASE+'/login?return='+encodeURIComponent(location.origin+location.pathname);}
-  else if(t.dataset.act==='mblogout'){const sid=mbSid();if(sid)fetch(MB_BASE+'/logout',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});try{localStorage.removeItem(MB_KEY);}catch(x){}S.mb=null;S.mbReal=false;save();render();}
+  else if(t.dataset.act==='mblogin'){mbLogin();}
+  else if(t.dataset.act==='mblogout'){mbSignOut();}
   else if(t.dataset.act==='card')cardSheet();
   else if(t.dataset.act==='therapist')therapistSheet();
   else if(t.dataset.act==='toses'){const c=document.getElementById('sescard');if(c)c.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -2185,33 +2271,30 @@ leaderboardCard=(f=>function(){return (SB&&!USER)?'':f.apply(this,arguments);})(
 VIEWS.medical=function(){return viewMedical.apply(this,arguments);};VIEWS.progress=function(){return viewProgress.apply(this,arguments);};
 authInit();
 
-// ---------- Feedback: side tab always on screen + one-off survey after 15 minutes of use (emails matty@beachousebondi.com) ----------
-function feedbackSheet(kind){kind=kind||'tab';let rating=0;
+// ---------- Feature requests: side tab always on screen + one-off prompt after 15 minutes of use (emails matty@beachousebondi.com) ----------
+function feedbackSheet(kind){kind=kind||'tab';
   const inp='background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit;width:100%;box-sizing:border-box';
-  openSheet(`<h1 style="font-size:22px">${kind==='survey'?'Quick question':'Send us feedback'}</h1>
-   <p class="muted" style="font-size:13px">${kind==='survey'?'You have been using the app for a while. How is it going so far?':'Tell us what is working, what is not, or what you would like to see. It goes straight to the team.'}</p>
-   <span class="tag">How would you rate the app?</span>
-   <div class="chips" id="fbr" style="flex-wrap:wrap">${['Poor','Not great','OK','Good','Love it'].map((l,i)=>`<button class="chip" data-r="${i+1}" aria-pressed="false">${i+1} · ${l}</button>`).join('')}</div>
-   <span class="tag">${kind==='survey'?'What is one thing we should improve?':'Your feedback'}</span>
-   <textarea id="fbm" rows="4" maxlength="4000" placeholder="Type here" style="${inp};resize:vertical"></textarea>
+  openSheet(`<h1 style="font-size:22px">${kind==='survey'?'Got an idea for the app?':'Request a feature'}</h1>
+   <p class="muted" style="font-size:13px">Tell us what you would like the app to do. Every request goes straight to the team.</p>
+   <span class="tag">Your feature request</span>
+   <textarea id="fbm" rows="5" maxlength="4000" placeholder="For example: let me book classes from the app" style="${inp};resize:vertical"></textarea>
    ${USER?'':`<input id="fbe" type="email" inputmode="email" autocomplete="email" placeholder="Your email (optional, if you want a reply)" style="${inp}">`}
-   <button class="btn gold block" id="fbsend">Send feedback</button>
+   <button class="btn gold block" id="fbsend">Send request</button>
    ${kind==='survey'?'<button class="btn ghost block" id="fbskip">Not now</button>':''}`,
-  s=>{s.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{rating=+b.dataset.r;s.querySelectorAll('[data-r]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});
-    const sk=s.querySelector('#fbskip');if(sk)sk.onclick=closeSheet;
-    s.querySelector('#fbsend').onclick=async()=>{const msg=s.querySelector('#fbm').value.trim();if(!rating&&!msg){toast('Pick a rating or write a note');return;}
-      const em=USER?(USER.email||''):((s.querySelector('#fbe')||{}).value||'').trim();
-      const row={rating:rating||null,message:msg||null,email:em||null,kind,page:String(tab||''),platform:(window.Capacitor&&window.Capacitor.getPlatform)?window.Capacitor.getPlatform():'web'};
+  s=>{const sk=s.querySelector('#fbskip');if(sk)sk.onclick=closeSheet;
+    s.querySelector('#fbsend').onclick=async()=>{const msg=s.querySelector('#fbm').value.trim();if(!msg){toast('Tell us the feature you would like');return;}
+      const em=USER?(USER.email||''):((s.querySelector('#fbe')||{}).value||'').trim()||((S.mbEmail)||'');
+      const row={rating:null,message:msg,email:em||null,kind:kind==='survey'?'feature-survey':'feature',page:String(tab||''),platform:(window.Capacitor&&window.Capacitor.getPlatform)?window.Capacitor.getPlatform():'web'};
       const b=s.querySelector('#fbsend');b.disabled=true;
       try{if(!SB)throw new Error('offline');const {error}=await SB.from('feedback').insert(row);if(error)throw error;
-        try{track('Feedback',{rating:rating||0,kind});}catch(e){}closeSheet();toast('Thanks, we got your feedback');}
-      catch(e){b.disabled=false;location.href='mailto:matty@beachousebondi.com?subject='+encodeURIComponent('App feedback'+(rating?' ('+rating+'/5)':''))+'&body='+encodeURIComponent(msg);}};});}
-(function(){const t=document.createElement('button');t.id='fbTab';t.type='button';t.textContent='Feedback';t.setAttribute('aria-label','Send feedback');
+        try{track('FeatureRequest',{kind});}catch(e){}closeSheet();toast('Thanks, we got your request');}
+      catch(e){b.disabled=false;location.href='mailto:matty@beachousebondi.com?subject='+encodeURIComponent('App feature request')+'&body='+encodeURIComponent(msg);}};});}
+(function(){const t=document.createElement('button');t.id='fbTab';t.type='button';t.textContent='Feature request';t.setAttribute('aria-label','Request a feature');
   t.style.cssText='position:fixed;right:0;top:46%;z-index:20;transform:translateX(50%) rotate(-90deg) translateX(50%);transform-origin:center;background:var(--gold,#C8A27A);color:#111;border:0;border-radius:8px 8px 0 0;padding:6px 14px;font:600 11px/1 inherit;letter-spacing:.12em;text-transform:uppercase;box-shadow:0 2px 10px rgba(0,0,0,.35);cursor:pointer';
   t.style.transform='translateY(-50%) rotate(-90deg)';t.style.transformOrigin='100% 100%';t.style.right='0';
   t.onclick=()=>feedbackSheet('tab');document.body.appendChild(t);
   setInterval(()=>{if(document.hidden)return;const used=(lsGet('bh_use_s')||0)+15;lsSet('bh_use_s',used);
-    if(used>=900&&!lsGet('bh_survey_done')&&!document.querySelector('.sheet')&&!document.getElementById('authGate')){lsSet('bh_survey_done',Date.now());feedbackSheet('survey');}},15000);})();
+    if(used>=900&&!lsGet('bh_survey_done')&&!document.querySelector('.sheet')&&!document.getElementById('authGate')&&!document.getElementById('mbGate')){lsSet('bh_survey_done',Date.now());feedbackSheet('survey');}},15000);})();
 if(/[?&]shots=1/.test(location.search))window.__app={S:()=>S,user:u=>{USER=u;},go:t=>{tab=t;render();window.scrollTo(0,0);}};
 
 
