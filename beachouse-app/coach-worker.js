@@ -1,4 +1,4 @@
-// Cloudflare Worker for the Beachouse app: https://beachouse-app.matty-462.workers.dev (/api/coach, /api/mindbody, /api/clearlabs, /api/track)
+// Cloudflare Worker for the Beachouse app: https://beachouse-app.matty-462.workers.dev (/api/coach, /api/mindbody, /api/clearlabs, /api/track, /api/busy)
 // Keeps the Anthropic API key on the server. Set the secret with: wrangler secret put ANTHROPIC_API_KEY
 export default {
   async fetch(request, env) {
@@ -6,6 +6,7 @@ export default {
     if (url.pathname === '/api/track') return track(request, env);
     if (url.pathname.startsWith('/api/clearlabs/')) return clearlabs(request, env, url);
     if (url.pathname.startsWith('/api/mindbody/')) return mindbody(request, env, url);
+    if (url.pathname === '/api/busy' || url.pathname === '/api/busy/checkin') return busy(request, env, url);
     if (url.pathname !== '/api/coach') return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: CORS });
@@ -94,11 +95,13 @@ async function clearlabs(request, env, url) {
 // Routes:
 //   GET  /api/mindbody/login?return=URL  -> sends the member to Mindbody's sign-in page
 //   POST /api/mindbody/callback          -> Mindbody posts back here; we keep the tokens server-side and return to the app with a session id
-//   GET  /api/mindbody/me                -> (Authorization: Bearer <session id>) membership, next payment, visits this month
+//   GET  /api/mindbody/me                -> (Authorization: Bearer <session id>) membership, next payment, visits this month,
+//                                           access (ok | payment_failed | lapsed), photo, barcode
 //   POST /api/mindbody/logout            -> ends the session
 const MB_AUTH = 'https://signin.mindbodyonline.com/connect';
 const MB_API = 'https://api.mindbodyonline.com/public/v6';
-const MB_RETURNS = ['capacitor://localhost', 'https://localhost', 'https://beachouse-app.matty-462.workers.dev', 'https://app.beachousebondi.com', 'https://matt848.github.io'];
+// com.beachousebondi.app://mb is the app itself: 1.2 signs in through Safari (Google blocks its sign-in inside app web views) and comes back by this link.
+const MB_RETURNS = ['com.beachousebondi.app://mb', 'capacitor://localhost', 'https://localhost', 'https://beachouse-app.matty-462.workers.dev', 'https://app.beachousebondi.com', 'https://matt848.github.io'];
 const MB_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
 const mbJson = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...MB_CORS } });
 function mbReturnOk(u) { try { const x = new URL(u); return !x.hash && MB_RETURNS.includes(x.protocol + '//' + x.host); } catch { return false; } }
@@ -172,21 +175,93 @@ async function mindbody(request, env, url) {
       const hit = c && (c.Clients || []).find(x => (x.Email || '').toLowerCase() === sess.email.toLowerCase());
       if (hit) { clientId = hit.Id; sess.clientId = clientId; sess.first = hit.FirstName; await env.MB_KV.put('sess:' + auth, JSON.stringify(sess), { expirationTtl: 60 * 60 * 24 * 90 }); }
     }
+    // Sign in with Apple can hide the real email behind a relay address, so no Beachouse record matches it.
+    if (!clientId && /@privaterelay\.appleid\.com$/i.test(sess.email || '')) return mbJson({ error: 'apple_relay' }, 404);
     if (!clientId) return mbJson({ error: 'no_client', email: sess.email }, 404);
     const now = new Date(), from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-    const [mem, con, vis] = await Promise.all([
+    const [mem, con, vis, cli, svc] = await Promise.all([
       get('/client/activeclientmemberships?ClientId=' + encodeURIComponent(clientId)),
       get('/client/clientcontracts?ClientId=' + encodeURIComponent(clientId)),
-      get('/client/clientvisits?ClientId=' + encodeURIComponent(clientId) + '&StartDate=' + from + '&EndDate=' + now.toISOString().slice(0, 10))]);
+      get('/client/clientvisits?ClientId=' + encodeURIComponent(clientId) + '&StartDate=' + from + '&EndDate=' + now.toISOString().slice(0, 10)),
+      get('/client/clients?ClientIds=' + encodeURIComponent(clientId)),
+      get('/client/clientservices?ClientId=' + encodeURIComponent(clientId) + '&ShowActiveOnly=true')]);
     const m = mem && (mem.ClientMemberships || [])[0];
     const k = con && (con.Contracts || []).find(x => !x.EndDate || new Date(x.EndDate) > now);
     const up = k && (k.UpcomingAutopayEvents || [])[0];
+    const c = cli && (cli.Clients || [])[0] || {};
+    const pass = svc && (svc.ClientServices || []).find(x => (x.Remaining == null || x.Remaining > 0) && (!x.ExpirationDate || new Date(x.ExpirationDate) > now));
+    // Payment failed: Mindbody marks the client Declined or Suspended, or the account owes money (negative balance).
+    const failed = ['Declined', 'Suspended'].includes(c.Status) || Number(c.AccountBalance) < 0;
+    const current = !!(m || k || pass) && !failed;
     return mbJson({ name: sess.first || sess.name || '', clientId,
       status: m || k ? 'Active' : 'No active membership',
-      plan: (k && k.ContractName) || (m && m.Name) || '',
+      plan: (k && k.ContractName) || (m && m.Name) || (pass && pass.Name) || '',
       price: up && up.ChargeAmount != null ? '$' + Number(up.ChargeAmount).toFixed(2) : '',
       next: up ? up.ScheduleDate : null,
-      visits: vis ? (vis.Visits || []).length : 0 });
+      visits: vis ? (vis.Visits || []).length : 0,
+      // Added for app 1.2 (members-only sign-in gate and member card). 1.1 ignores these.
+      access: failed ? 'payment_failed' : current ? 'ok' : 'lapsed',
+      owing: Number(c.AccountBalance) < 0 ? '$' + Math.abs(Number(c.AccountBalance)).toFixed(2) : '',
+      photo: c.PhotoUrl || '',
+      barcode: c.Id || clientId,
+      email: sess.email || '' });
   }
   return mbJson({ error: 'not_found' }, 404);
+}
+
+// ================= Busy times from real check-ins (app 1.2) =================
+// Each signed-in member counts once a day when they open their member card to scan in at the front desk.
+//   POST /api/busy/checkin  (Authorization: Bearer <Mindbody session id>) -> counts this visit in the current Sydney hour
+//   GET  /api/busy          -> { weeks, avg: {weekday: [24 hourly averages]}, now: check-ins in the last hour }
+// Kept in the MB_KV namespace: busyday:YYYY-MM-DD -> [24 counts], busyseen:YYYY-MM-DD:<session> -> 1 (dedupe).
+const BUSY_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type, authorization' };
+const busyJson = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...BUSY_CORS, ...extra } });
+function sydneyParts(d) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
+    .formatToParts(d).map(x => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) % 24, wd: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+}
+async function busy(request, env, url) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: BUSY_CORS });
+  if (!env.MB_KV) return busyJson({ error: 'not_configured' }, 503);
+  const now = sydneyParts(new Date());
+  if (url.pathname === '/api/busy/checkin' && request.method === 'POST') {
+    const auth = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const sess = auth && await env.MB_KV.get('sess:' + auth, 'json');
+    if (!sess) return busyJson({ error: 'signed_out' }, 401);
+    const who = sess.clientId || sess.email || auth;
+    const seen = 'busyseen:' + now.date + ':' + who;
+    if (await env.MB_KV.get(seen)) return busyJson({ ok: true, counted: false });
+    await env.MB_KV.put(seen, '1', { expirationTtl: 60 * 60 * 30 });
+    const key = 'busyday:' + now.date;
+    const day = (await env.MB_KV.get(key, 'json')) || Array(24).fill(0);
+    day[now.hour] = (day[now.hour] || 0) + 1;
+    await env.MB_KV.put(key, JSON.stringify(day), { expirationTtl: 60 * 60 * 24 * 70 });
+    await env.MB_KV.delete('busy:cache');
+    return busyJson({ ok: true, counted: true });
+  }
+  if (url.pathname === '/api/busy' && request.method === 'GET') {
+    const cached = await env.MB_KV.get('busy:cache', 'json');
+    if (cached && cached.at > Date.now() - 5 * 60 * 1000) return busyJson(cached.data, 200, { 'cache-control': 'public, max-age=120' });
+    const days = [];
+    for (let i = 0; i < 56; i++) days.push(sydneyParts(new Date(Date.now() - i * 864e5)));
+    const rows = await Promise.all(days.map(d => env.MB_KV.get('busyday:' + d.date, 'json')));
+    const sum = {}, n = {};
+    let first = null;
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const wd = days[i].wd;
+      first = days[i].date;
+      sum[wd] = sum[wd] || Array(24).fill(0); n[wd] = (n[wd] || 0) + 1;
+      r.forEach((v, h) => { sum[wd][h] += v || 0; });
+    });
+    const avg = {};
+    Object.keys(sum).forEach(wd => { avg[wd] = sum[wd].map(v => Math.round(v / n[wd] * 10) / 10); });
+    const today = rows[0] || Array(24).fill(0);
+    const weeks = first ? Math.floor((Date.parse(now.date) - Date.parse(first)) / (7 * 864e5)) + 1 : 0;
+    const data = { weeks, avg, now: today[now.hour] || 0, prev: now.hour > 0 ? today[now.hour - 1] || 0 : 0, hour: now.hour, wd: now.wd };
+    await env.MB_KV.put('busy:cache', JSON.stringify({ at: Date.now(), data }), { expirationTtl: 600 });
+    return busyJson(data, 200, { 'cache-control': 'public, max-age=120' });
+  }
+  return busyJson({ error: 'not_found' }, 404);
 }
