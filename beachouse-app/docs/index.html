@@ -778,6 +778,8 @@ function sessionCardHTML(){const ses=sessionItems();return `
     <button class="btn small" data-act="scan">Scan a machine</button>`:`<div class="row"><button class="btn small" style="flex:1" data-act="startsess">Start session</button><button class="btn ghost small" style="flex:1" data-act="scan">Scan a machine</button></div>`}
   </section>
 `;}
+// SIMPLER LAYOUT (22 Dec 2026, Marc's ask): Today keeps only the greeting, how busy it is, your membership and three quick buttons.
+// What's on at 38° and the Instagram feeds now live in Club > Info (see socialCard).
 function viewHome(){
   const ses=sessionItems();
   return `
@@ -790,14 +792,16 @@ function viewHome(){
   ${busyNowCard()}
   ${hubCard()}
   <section class="row" style="gap:10px"><button class="btn ghost small" style="flex:1" data-act="card">Member card</button><button class="btn ghost small" style="flex:1" data-act="book">Book 38°</button><button class="btn ghost small" style="flex:1" data-act="support">Help</button></section>
-  ${eventsCard()}
-  <section class="stack">
+`;
+}
+
+// Instagram feeds for Beachouse and 38°, shown at the bottom of Club > Info.
+function socialCard(){return `  <section class="stack">
     <div class="row between"><h2>@beachousebondi</h2><a class="muted" style="font-size:12px" href="https://www.instagram.com/beachousebondi/" target="_blank" rel="noopener">Follow ›</a></div>
     <div class="ig">${IG.beachouse.map(p=>`<a href="${p.h}" target="_blank" rel="noopener" style="padding:0;background:#111" aria-label="${esc(p.a)}"><img src="${p.d}" alt="${esc(p.a)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block"></a>`).join('')}</div>
     <div class="row between" style="margin-top:10px"><h2>@38thebathhousebondi</h2><a class="muted" style="font-size:12px" href="https://www.instagram.com/38thebathhousebondi/" target="_blank" rel="noopener">Follow ›</a></div>
     <div class="ig">${IG.bath.map(p=>`<a href="${p.h}" target="_blank" rel="noopener" style="padding:0;background:#111" aria-label="${esc(p.a)}"><img src="${p.d}" alt="${esc(p.a)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block"></a>`).join('')}</div>
-  </section>`;
-}
+  </section>`;}
 
 let zone='All',trainView='today';
 function viewTrain(){
@@ -1081,22 +1085,25 @@ function viewProgress(embedded){
   <section class="stack"><h2>Personal bests</h2><div class="list">${prs.map(x=>`<button class="item" data-machine="${x.m.id}"><span>${x.m.name}</span><span class="pill pr">${x.b}${x.m.unit}</span></button>`).join('')}</div></section>`;
 }
 
+// Recover, simplest first (22 Dec 2026): log a session, the weekly goal, recent sessions, then Guides that open when tapped.
 function viewBath(){
   const last=S.rec.slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,6);
   return `<section class="stack"><p class="tag">38° The Bathhouse</p><h1>Recover${ib('Heat and cold after training. Each 38° session in the 2 days after a workout speeds up your muscle recovery score. Weekly targets come from research on regular sauna and cold-water users: about 57 min of heat and 11 min of cold a week.')}</h1></section>
-  ${feelCard()}${S.wear?wearCard():''}
-  ${(()=>{const p=S.period||'week';const t=weekTotals(p);const g=goalTargets(p);return `<section class="card"><h2>Recovery goal · ${PERIODS[p].label.toLowerCase()}</h2>${periodSwitch()}${goalRow('Heat at 38°',t.heat,g.heat,' min',t.heatN+' sessions so far. Weekly target from research on regular sauna users (about 57 min a week). After training, every minute of heat speeds muscle recovery by about 0.5%, up to 8% a session.','var(--heat)')}${goalRow('Cold at 38°',t.cold,g.cold,' min',t.coldN+' plunges so far. Weekly target about 11 min (Søberg 2021). After training, every minute of cold speeds recovery by about 0.8%, up to 10%. If you\'re building muscle, avoid ice baths straight after weights.','var(--cold)')}</section>`})()}
-  <section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}<button class="btn ghost small" data-act="science">The science behind it</button></section>
-  ${protocolCard()}
-  ${massageCard()}
-  ${recoverProgress()}
   <section class="stack"><h2>Log a session</h2><div class="list">${RITUALS.map(r=>`<button class="item" data-rit="${r.id}"><span><b>${r.name}</b><br><span class="meta">${r.temp} · ${r.mins} min</span></span><span class="${r.kind}">+ Log</span></button>`).join('')}</div></section>
+  ${(()=>{const p=S.period||'week';const t=weekTotals(p);const g=goalTargets(p);return `<section class="card"><h2>Recovery goal · ${PERIODS[p].label.toLowerCase()}</h2>${periodSwitch()}${goalRow('Heat at 38°',t.heat,g.heat,' min',t.heatN+' sessions so far. Weekly target from research on regular sauna users (about 57 min a week). After training, every minute of heat speeds muscle recovery by about 0.5%, up to 8% a session.','var(--heat)')}${goalRow('Cold at 38°',t.cold,g.cold,' min',t.coldN+' plunges so far. Weekly target about 11 min (Søberg 2021). After training, every minute of cold speeds recovery by about 0.8%, up to 10%. If you\'re building muscle, avoid ice baths straight after weights.','var(--cold)')}</section>`})()}
   <section class="stack"><h2>Recent</h2><div class="list">${last.length?last.map(x=>{const r=RITUALS.find(r=>r.id===x.r);return `<div class="item"><span>${r.name}</span><span class="meta">${fmtDate(x.date)}</span></div>`}).join(''):'<div class="item muted">Nothing logged yet.</div>'}</div></section>
+  <section class="stack"><h2>Guides</h2><div class="list">
+    <details class="item" style="display:block"><summary style="cursor:pointer"><b>How do you feel today?</b></summary><div class="stack" style="margin-top:10px">${feelCard()}${S.wear?wearCard():''}</div></details>
+    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Muscle recovery</b></summary><div class="stack" style="margin-top:10px"><section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}<button class="btn ghost small" data-act="science">The science behind it</button></section></div></details>
+    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Contrast protocol</b></summary><div class="stack" style="margin-top:10px">${protocolCard()}</div></details>
+    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Massage</b></summary><div class="stack" style="margin-top:10px">${massageCard()}</div></details>
+    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Your recovery progress</b></summary><div class="stack" style="margin-top:10px">${recoverProgress()}</div></details>
+  </div></section>
   <button class="btn gold block" data-act="book">Book at 38° The Bathhouse</button>`;
 }
 
 
-let clubView='join';
+let clubView='perks';   // members open Club on Perks (22 Dec 2026)
 
 /* ============================================================
    MEMBER PERKS (Club > Perks tab)
@@ -1147,7 +1154,7 @@ let busyDay=new Date().getDay();
 function equipCard(){const room=r=>{const ms=MACHINES.filter(m=>(m.room||1)===r);const g={};ms.forEach(m=>{(g[m.zone]=g[m.zone]||[]).push(m)});return Object.entries(g).map(([z,l])=>`<p style="font-size:13px"><b>${z}:</b> <span class="muted">${l.map(m=>m.name+(m.brand?' ('+m.brand+')':'')).join(', ')}</span></p>`).join('');};
  return `<section class="card"><h2>Equipment${ib('Tap Train, then Machines, to open any of these and log your sets.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
 function viewClub(){
-  const seg=`<div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="Club"><button data-cv="join" aria-pressed="${clubView==='join'}">Join</button><button data-cv="info" aria-pressed="${clubView==='info'}">Info</button><button data-cv="perks" aria-pressed="${clubView==='perks'}">Perks</button></div>`;
+  const seg=`<div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="Club"><button data-cv="perks" aria-pressed="${clubView==='perks'}">Perks</button><button data-cv="info" aria-pressed="${clubView==='info'}">Info</button><button data-cv="join" aria-pressed="${clubView==='join'}">Memberships</button></div>`;
   if(clubView==='perks')return perksPage(seg);   // Perks tab: see MEMBER PERKS above
   if(clubView==='crews')return `<section class="stack"><h1>Crews</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38\u00b0.</p></section>${seg}${crewCard()}${leaderboardCard()}${credit()}`;
   if(clubView==='info'){const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -1160,7 +1167,8 @@ function viewClub(){
    <section class="card"><h2>Opening hours</h2><div class="stack">${HOURS.map(([d,h])=>`<div class="row between"><span>${d}</span><span class="muted" style="text-align:right">${h}</span></div>`).join('')}</div></section>
    <section class="stack"><h2>Common questions</h2><div class="list">${FAQS.map(([q,a])=>`<details class="item" style="display:block"><summary style="cursor:pointer"><b>${q}</b></summary><p class="muted" style="margin-top:8px">${a}</p></details>`).join('')}</div></section>
    <button class="btn ghost block" data-act="suspend">Suspend my membership</button>
-   <section class="card"><h2>Contact</h2><p>Level 1, 180 Campbell Parade, Bondi Beach</p><p class="muted">support@beachousebondi.com · 0484 243 085</p></section>`;}
+   <section class="card"><h2>Contact</h2><p>Level 1, 180 Campbell Parade, Bondi Beach</p><p class="muted">support@beachousebondi.com · 0484 243 085</p></section>
+   ${eventsCard()}${socialCard()}`;}
   return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens securely in Mindbody, and your app login is the email you buy with.</p></section>${seg}${joinList()}`;}
 
 // The memberships to buy: shown in Club > Join and on the guest Join page.
@@ -1341,7 +1349,7 @@ function supportSheet(){
       if(b.dataset.st){const t=SUPPORT.find(x=>x.id===b.dataset.st);b.parentElement.remove();add('msg me',esc(t.q));answer(t);}
       else if(b.dataset.fb){b.parentElement.remove();if(b.dataset.fb==='yes'){add('msg me','That helped');add('msg bot','Great. Anything else?');menu();}else{add('msg me','I still need help');team('Follow-up');}}
       else if(b.dataset.sa==='topic'){const t=SUPPORT.find(x=>x.id===b.dataset.sv);add('msg me',esc(t.q));answer(t);}
-      else if(b.dataset.sa==='tab'){closeSheet();tab=b.dataset.sv;clubView='join';location.hash=tab;render();window.scrollTo(0,0);}
+      else if(b.dataset.sa==='tab'){closeSheet();tab=b.dataset.sv;clubView='perks';location.hash=tab;render();window.scrollTo(0,0);}
       else if(b.dataset.sa==='copy'){navigator.clipboard.writeText(b.dataset.sv).then(()=>toast('Password copied'),()=>toast(b.dataset.sv));}
       else if(b.dataset.sa==='team')team(b.dataset.sv);
       else if(b.dataset.sa==='send'){const ta=b.parentElement.querySelector('textarea');const msg=(ta.value||'').trim();if(!msg){toast('Add a message first');return;}
@@ -2093,7 +2101,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-pickshare]
   else if(t.dataset.picksave){const p=allPicks().find(x=>x.id===t.dataset.picksave);if(p)savePick(p);}});
 
 // ================= Train > Today: everything about today's training in one place =================
-function trainToday(){return `${bodyTodayCard()}${sessionCardHTML()}${checkinCard()}${insightsCard()}${goalsCard()}`;}
+// Train > Today, simplest first: your session, this week (with the weekly check-in under it when due), then your body and what changed.
+function trainToday(){return `${sessionCardHTML()}${goalsCard()}${checkinCard()}${bodyTodayCard()}${insightsCard()}`;}
 
 // ================= Crew tab =================
 function viewCrew(){return `<section class="stack"><h1>Crew</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38°.</p></section>${crewCard()}${leaderboardCard()}${credit()}`;}
