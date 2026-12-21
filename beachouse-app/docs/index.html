@@ -1081,6 +1081,48 @@ function viewBath(){
 
 
 let clubView='join';
+
+/* ============================================================
+   MEMBER PERKS (Club > Perks tab)
+   To add, change or remove a perk, edit the PERKS list below.
+   Each perk has:
+     tag   - 2 letters shown in the circle
+     name  - the business or product
+     offer - one line on what members get and how to claim it
+     items - optional price list: [item name, normal price, member price]
+   Keep this list the same as the website's member portal
+   (beachousebondi.com/my-account). Last matched: 21 Dec 2026.
+   ============================================================ */
+const PERKS=[
+  {tag:'KE', name:'Kissed Earth',
+   offer:'20% off for Beachouse members. Show your Beachouse pass when you pay.'},
+  {tag:'BH', name:'Beachouse apparel',
+   offer:'20% off the Beachouse tee and hoodie for members. Show your Beachouse pass when you pay.',
+   items:[['Beachouse tee','$65','$52'], ['Beachouse hoodie','$80','$64']]}
+];
+
+// One perk card: circle with the tag, name, offer, then the price list if it has one.
+function perkCard(p){
+  const prices = p.items ? `<div class="stack" style="margin-top:10px">${
+    p.items.map(([item,normal,member]) =>
+      `<div class="row between"><span>${esc(item)}</span><span class="muted" style="text-align:right"><s>${normal}</s> <b>${member}</b> members</span></div>`
+    ).join('')}</div>` : '';
+  return `<div class="item" style="display:block">
+    <span class="row" style="gap:12px">
+      <span class="face" aria-hidden="true">${p.tag}</span>
+      <span><b>${esc(p.name)}</b><br><span class="meta">${esc(p.offer)}</span></span>
+    </span>${prices}
+  </div>`;
+}
+
+// The whole Perks page. 'tabs' is the Join / Info / Coaches / Perks switcher.
+function perksPage(tabs){
+  return `<section class="stack"><h1>Member perks</h1>
+    <p class="muted">Discounts for Beachouse members. Show your Beachouse pass when you pay.</p></section>
+    ${tabs}
+    <div class="list">${PERKS.map(perkCard).join('')}</div>
+    <p class="note">Perks are for active members only.</p>${credit()}`;
+}
 function busyChart(day,h=90){const pts=busyCurve(day);const now=new Date();const nowH=now.getHours();const today=day===now.getDay();
  return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="${busyReal()?'Busy times':'Predicted busy times'}">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
  <div class="row between muted" style="font-size:10px"><span>${hLabel(pts[0][0])}</span><span>${hLabel(pts[Math.floor(pts.length/2)][0])}</span><span>${hLabel(pts[pts.length-1][0])}</span></div>
@@ -1089,7 +1131,8 @@ let busyDay=new Date().getDay();
 function equipCard(){const room=r=>{const ms=MACHINES.filter(m=>(m.room||1)===r);const g={};ms.forEach(m=>{(g[m.zone]=g[m.zone]||[]).push(m)});return Object.entries(g).map(([z,l])=>`<p style="font-size:13px"><b>${z}:</b> <span class="muted">${l.map(m=>m.name+(m.brand?' ('+m.brand+')':'')).join(', ')}</span></p>`).join('');};
  return `<section class="card"><h2>Equipment${ib('Tap Train, then Machines, to open any of these and log your sets.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
 function viewClub(){
-  const seg=`<div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="Club"><button data-cv="join" aria-pressed="${clubView==='join'}">Join</button><button data-cv="info" aria-pressed="${clubView==='info'}">Info</button><button data-cv="coaches" aria-pressed="${clubView==='coaches'}">Coaches</button></div>`;
+  const seg=`<div class="seg" style="grid-template-columns:repeat(4,1fr)" role="group" aria-label="Club"><button data-cv="join" aria-pressed="${clubView==='join'}">Join</button><button data-cv="info" aria-pressed="${clubView==='info'}">Info</button><button data-cv="coaches" aria-pressed="${clubView==='coaches'}">Coaches</button><button data-cv="perks" aria-pressed="${clubView==='perks'}">Perks</button></div>`;
+  if(clubView==='perks')return perksPage(seg);   // Perks tab: see MEMBER PERKS above
   if(clubView==='crews')return `<section class="stack"><h1>Crews</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38\u00b0.</p></section>${seg}${crewCard()}${leaderboardCard()}${credit()}`;
   if(clubView==='coaches')return `<section class="stack"><h1>Coaches</h1><p class="muted">Message a coach to book personal training.</p></section>${seg}
    <div class="list">${COACHES.map(c=>{const ph=COACH_PHOTOS[c.name.split(' ')[0].toLowerCase()];return `<div class="item"><span class="row" style="gap:12px">${ph?`<img class="face" src="${ph}" alt="">`:`<span class="face" aria-hidden="true">${c.name.split(' ').map(x=>x[0]).join('')}</span>`}<span><b>${c.name}</b><br><span class="meta">${c.focus}</span></span></span><span class="row">${c.ig?`<a class="igbtn" href="https://www.instagram.com/${c.ig}/" target="_blank" rel="noopener" aria-label="${c.name} on Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".9"/></svg></a>`:''}${c.ph?`<a class="btn small" href="sms:${c.ph}?&body=${encodeURIComponent('Hi, I\u2019m a Beachouse member and would like to book PT')}">Message</a>`:''}</span></div>`}).join('')}</div>
