@@ -429,6 +429,7 @@ const ICONS={
  medical:'<svg viewBox="0 0 24 24"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/><path d="M8 12h2l1-2 2 4 1-2h2"/></svg>',
  crew:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 2 6 5.5"/></svg>',
  club:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
+ join:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
  scan:'<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>'
 };
 const TABS=[['home','Today'],['train','Train'],['bath','Recover'],['medical','Health'],['club','Club']];
@@ -1187,13 +1188,15 @@ function viewClub(){
    <section class="stack"><h2>Common questions</h2><div class="list">${FAQS.map(([q,a])=>`<details class="item" style="display:block"><summary style="cursor:pointer"><b>${q}</b></summary><p class="muted" style="margin-top:8px">${a}</p></details>`).join('')}</div></section>
    <button class="btn ghost block" data-act="suspend">Suspend my membership</button>
    <section class="card"><h2>Contact</h2><p>Level 1, 180 Campbell Parade, Bondi Beach</p><p class="muted">support@beachousebondi.com · 0484 243 085</p></section>`;}
-  return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens securely in Mindbody, and your app login is the email you buy with.</p></section>${seg}
-  <a class="btn block" href="https://www.beachousebondi.com/memberships-passes" target="_blank" rel="noopener">Apply for full access</a>
+  return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens securely in Mindbody, and your app login is the email you buy with.</p></section>${seg}${joinList()}`;}
+
+// The memberships to buy: shown in Club > Join and on the guest Join page.
+function joinList(){
+  return `<a class="btn block" href="https://www.beachousebondi.com/memberships-passes" target="_blank" rel="noopener">Apply for full access</a>
   <p class="note">Off-peak means Mon–Thu 9am–4pm and any time Fri–Sun. Full-access weekly memberships are by application.</p>
   ${MEMBERSHIPS.map(m=>`<section class="card"><div class="row between"><h3>${m.name}</h3>${m.badge?`<span class="badge">${m.badge}</span>`:''}</div>
     <p class="price">${m.price} <small>${m.per}</small></p><ul class="ticks">${m.points.map(p=>`<li>${p}</li>`).join('')}</ul>
-    <a class="btn block" href="${m.url}" target="_blank" rel="noopener">Buy now</a></section>`).join('')}${credit()}`;
-}
+    <a class="btn block" href="${m.url}" target="_blank" rel="noopener">Buy now</a></section>`).join('')}${credit()}`;}
 function suspendSheet(){
   const inp='style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit;width:100%"';
   openSheet(`<h1 style="font-size:22px">Suspend membership</h1><p class="muted" style="font-size:13px">6-month off-peak members can suspend up to 8 weeks every 12 months, at $10 a week.</p>
@@ -1965,7 +1968,7 @@ function crewSheet(mode){const code=Math.random().toString(36).slice(2,8).toUppe
      s.querySelector('#cgo').onclick=()=>{const n=s.querySelector('#cn').value.trim();if(!n){toast('Name your crew');return;}S.avatar=me;
        S.crew={name:n,code,av,others:S.example?[{n:'Ella',av:{c:'#9b8fd6',t:'E'},pat:'1111111'},{n:'Jack',av:{c:'#2A7FB0',t:'J'},pat:'1111011'}]:[]};save();closeSheet();render();crewSheet('manage');};});}
 
-const VIEWS={crew:viewHome,home:viewHome,train:viewTrain,progress:viewProgress,bath:viewBath,medical:viewMedical,club:viewClub};
+const VIEWS={crew:viewHome,home:viewHome,train:viewTrain,progress:viewProgress,bath:viewBath,medical:viewMedical,club:viewClub,join:()=>guestPage()};
 let lastTab=null;
 
 // ================= Beta notice =================
@@ -1999,7 +2002,7 @@ const MB_PAY_URL='https://clients.mindbodyonline.com/consumermyinfo?studioid=573
 const MB_PAY_STEPS=['Tap <b>Update payment on Mindbody</b>.','Sign in with the email you use for Beachouse.','Go to <b>My Info</b>, then <b>Profile</b>. Under <b>Billing Information</b>, tap <b>Edit</b>, add your card and save.','Reception then puts the missed payment through.','Come back here and tap <b>I\'ve updated it</b>.'];
 function mbGateSkip(){return /[?&]shots=1/.test(location.search);}
 function mbGateOffline(){if(S.mbAccess&&S.mbAccess.access==='ok'&&Date.now()-S.mbAccess.at<7*864e5){mbGateClose();return;}mbGate('offline');}
-function mbGateClose(){const g=document.getElementById('mbGate');if(g)g.remove();}
+function mbGateClose(){const g=document.getElementById('mbGate');if(g)g.remove();if(guest){guest=null;tab='home';render();}}
 const MB_APP_RETURN='com.beachousebondi.app://mb/';
 function capP(n){try{return window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins[n]||null;}catch(e){return null;}}
 // In the app, Mindbody sign-in opens in Safari, because Google won't sign people in inside an app's web view. Mindbody then sends the member back to the app.
@@ -2015,7 +2018,36 @@ function extLinks(root){root.querySelectorAll('a[target="_blank"]').forEach(a=>a
     mbRefresh();});})();
 function mbSignOut(then){const sid=mbSid();if(sid)fetch(MB_BASE+'/logout',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});try{localStorage.removeItem(MB_KEY);}catch(x){}
   S.mb=null;S.mbReal=false;S.mbAccess=null;S.mbPhoto='';S.mbEmail='';save();if(then)then();else mbGate('signin');}
-function mbGate(mode,d){if(mbGateSkip())return;d=d||{};let g=document.getElementById('mbGate');
+/* ============================================================
+   GUEST MODE (21 Dec 2026)
+   People who aren't signed-in members only see ONE tab: Join.
+   It shows a short message, a Sign in button and the memberships
+   to buy. Members (Mindbody says access 'ok') see every tab.
+   These cases become guest mode: signed out, sign-in error, no
+   membership found, Sign in with Apple, membership lapsed.
+   Payment failed, checking and offline still use the full screen.
+   ============================================================ */
+let guest=null;                       // null for members, else {mode,d}
+const GUEST_MODES=['signin','error','noclient','apple','lapsed'];
+function isMember(){return !!(S.mbAccess&&S.mbAccess.access==='ok');}
+function guestMode(mode,d){
+  const g=document.getElementById('mbGate');if(g)g.remove();
+  guest={mode,d:d||{}};tab='join';render();window.scrollTo(0,0);}
+function guestPage(){
+  const m=guest?guest.mode:'signin',d=guest?guest.d:{};
+  const msg={
+    signin:'Members sign in with the email or Google login they joined Beachouse with.',
+    error:'Mindbody sign-in didn\'t work. Please try again with the email or Google login you joined with.',
+    noclient:'No Beachouse membership matches '+(d.email?'<b>'+esc(d.email)+'</b>':'that login')+'. Sign in with the email you joined with, or ask at the front desk.',
+    apple:'Sign in with Apple hides your email, so we can\'t find your membership. Please sign in with your email or Google.',
+    lapsed:'Your membership isn\'t active. Renew below, then tap Sign in to check again.'}[m]||'';
+  const again=(m==='noclient'||m==='apple')?'mbSignOut(mbLogin)':'mbLogin()';
+  return `<section class="stack"><h1>Join <em>Beachouse</em></h1><p class="muted">${msg}</p>
+    <button class="btn gold block" onclick="${again}">Already a member? Sign in</button></section>
+    ${joinList()}`;}
+
+function mbGate(mode,d){if(mbGateSkip())return;d=d||{};
+  if(GUEST_MODES.includes(mode)){guestMode(mode,d);return;}let g=document.getElementById('mbGate');
   if(!g){g=document.createElement('div');g.id='mbGate';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');document.body.appendChild(g);if(typeof closeSheet==='function')closeSheet();}
   g.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg,#0b0b0b);overflow:auto;padding:max(64px,env(safe-area-inset-top)) 24px 40px;display:flex;align-items:center';
   const join=`<a class="btn ghost block" href="${SITE}/memberships-passes" target="_blank" rel="noopener">Not a member yet? Join Beachouse</a>`;
@@ -2095,8 +2127,9 @@ function trainToday(){return `${bodyTodayCard()}${sessionCardHTML()}${checkinCar
 function viewCrew(){return `<section class="stack"><h1>Crew</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38°.</p></section>${crewCard()}${leaderboardCard()}${credit()}`;}
 
 function render(){setTimeout(sessionClock,0);
+  if(guest)tab='join';                       // guests only see Join (see GUEST MODE)
   const v=$('#view');v.innerHTML=VIEWS[tab]();if(tab!==lastTab){v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');lastTab=tab;}
-  $('#tabs').innerHTML=TABS.map(([id,l])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${ICONS[id]}<span>${l}</span></button>`).join('');
+  $('#tabs').innerHTML=(guest?[['join','Join']]:TABS).map(([id,l])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${ICONS[id]}<span>${l}</span></button>`).join('');
   $('#avatarBtn').textContent=(S.name||'Me').slice(0,2).toUpperCase();
 }
 
@@ -2346,7 +2379,8 @@ async function authInit(){if(!SB)return;
 // Features that need an account: show an unlock card instead (16 Nov 2026)
 window.authGate=authGate;
 function lockCard(title,why){return `<section class="card stack" style="gap:10px;text-align:center;padding:26px 20px"><span class="tag">Members only</span><h2 style="font-size:20px;margin:0">${title}</h2><p class="muted" style="font-size:13px;margin:0">${why}</p><button class="btn gold block" onclick="authGate('signup')">Create a free account to unlock</button><button class="btn ghost block" onclick="authGate('login')">I already have an account</button></section>`;}
-function needsAccount(fn,title,why){return function(){if(SB&&!USER)return lockCard(title,why);return fn.apply(this,arguments);};}
+// Signed-in Beachouse members get these without a separate account (21 Dec 2026).
+function needsAccount(fn,title,why){return function(){if(SB&&!USER&&!isMember())return lockCard(title,why);return fn.apply(this,arguments);};}
 viewMedical=needsAccount(viewMedical,'Unlock <em>Health</em>','Create an account to save your health results and food tracking privately, so they are safe on any phone.');
 viewProgress=needsAccount(viewProgress,'Unlock your <em>progress</em>','Create an account to see your strength trends and personal bests over time. Workouts you log now are kept and added once you join.');
 crewCard=needsAccount(crewCard,'Join a <em>crew</em>','Create an account to train as a crew and climb the leaderboard.');
