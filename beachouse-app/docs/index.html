@@ -103,6 +103,45 @@ nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
 @media (prefers-reduced-motion:reduce){.splash{transition:none}}
 </style>
 
+<style>
+/* ============================================================
+   LOOK OF THE APP (21 Dec 2026)
+   This block comes last, so it wins over the older styles above.
+   - Black and white, with ONE accent colour (Beachouse gold).
+     To change the accent, edit --accent only.
+   - Floating bottom bar, like Instagram's: a rounded bar that sits
+     just above the bottom of the screen instead of touching it.
+   ============================================================ */
+:root{
+  --accent:#C8A27A;                 /* the one accent colour */
+  --bg:#000000; --surface:#0e0e0e; --surface-2:#171717;
+  --fg:#ffffff; --muted:#9b9b9b;
+  --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16);
+  /* older names in the code below all point at the same few colours */
+  --gold:var(--accent); --gold-2:var(--accent);
+  --good:#ffffff; --heat:var(--accent); --cold:#bdbdbd;
+}
+body{background:var(--bg)}          /* plain black, no warm glow */
+
+/* Floating bottom bar */
+nav.tabs{
+  left:14px; right:14px; max-width:480px; margin:0 auto;
+  bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+  padding:0; border:1px solid var(--line-2); border-radius:26px;
+  background:rgba(0,0,0,.75);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+  box-shadow:0 10px 30px rgba(0,0,0,.6);
+}
+nav.tabs .in{max-width:none}
+nav.tabs button{padding:10px 0 12px; color:var(--muted)}
+nav.tabs button[aria-current="page"]{color:var(--fg)}
+/* small accent dot under the open tab */
+nav.tabs button[aria-current="page"]::after{
+  top:auto; bottom:5px; left:50%; right:auto;
+  width:4px; height:4px; margin-left:-2px; border-radius:50%;
+  background:var(--accent);
+}
+</style>
 </head>
 <body>
 <div class="splash" id="splash" aria-hidden="true"><div class="wordmark">B Ξ A C H O U S Ξ<small>× 38° THE BATHHOUSE</small></div></div>
