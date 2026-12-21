@@ -1451,7 +1451,7 @@ function bookSheet(pre){const grp=pre&&pre.group||'bath';const st={k:pre&&pre.k|
       box.innerHTML=`<div class="chips" role="group" aria-label="Experience"><button class="chip" data-bk="" aria-pressed="${!st.k}">All</button>${BOOKABLE.filter(it=>(it.group||'bath')===grp).map(it=>`<button class="chip" data-bk="${it.k}" aria-pressed="${st.k===it.k}">${it.name}</button>`).join('')}</div>
       <div class="chips" role="group" aria-label="Day">${days.map(d=>{const iso=isoLocal(d);return `<button class="chip daychip${st.avail&&!st.avail.has(iso)?' none':''}" data-bd2="${iso}" aria-pressed="${iso===st.date}"><span>${d.toLocaleDateString('en-AU',{weekday:'short'})}</span><b>${d.getDate()}</b>${st.avail&&st.avail.has(iso)?'<i class="avd"></i>':''}</button>`}).join('')}</div>
       <div class="row between"><span class="muted" style="font-size:13px">Guests</span><span class="row" style="gap:6px"><button class="btn ghost small" data-q="-1" aria-label="Fewer guests">−</button><b style="min-width:20px;text-align:center">${st.qty}</b><button class="btn ghost small" data-q="1" aria-label="More guests">+</button></span></div>
-      <div class="stack">${st.slots==null?'<p class="muted">Checking live availability…</p>':st.slots.length?Object.values(st.slots.reduce((g,x)=>{(g[x.it.k]=g[x.it.k]||{it:x.it,l:[]}).l.push(x);return g;},{})).map(g=>`<div class="stack" style="gap:8px"><div class="row between"><b>${g.it.name}</b><span class="muted" style="font-size:12px">from A$${g.l[0].price}</span></div><p class="muted" style="font-size:12px;margin-top:-4px">${g.it.about}</p><div class="slots">${g.l.map(x=>`<button class="slot" data-sl="${x.sid}" aria-pressed="${st.slot&&st.slot.sid===x.sid}">${t12(x.start)}${x.left!=null&&x.left<=4?`<small>${x.left} left</small>`:''}</button>`).join('')}</div></div>`).join(''):`<p class="muted">${st.err?'Couldn’t load availability. Check your connection and try again.':'Nothing free this day. Try another day.'}</p>`}</div>
+      <div class="stack">${st.slots==null?'<div class="ui-skel" role="status" aria-label="Checking live availability"><i></i><i></i><i></i></div>':st.slots.length?Object.values(st.slots.reduce((g,x)=>{(g[x.it.k]=g[x.it.k]||{it:x.it,l:[]}).l.push(x);return g;},{})).map(g=>`<div class="stack" style="gap:8px"><div class="row between"><b>${g.it.name}</b><span class="muted" style="font-size:12px">from A$${g.l[0].price}</span></div><p class="muted" style="font-size:12px;margin-top:-4px">${g.it.about}</p><div class="slots">${g.l.map(x=>`<button class="slot" data-sl="${x.sid}" aria-pressed="${st.slot&&st.slot.sid===x.sid}">${t12(x.start)}${x.left!=null&&x.left<=4?`<small>${x.left} left</small>`:''}</button>`).join('')}</div></div>`).join(''):`<p class="muted">${st.err?'Couldn’t load availability. Check your connection and try again.':'Nothing free this day. Try another day.'}</p>`}</div>
       ${st.slot?`<div class="card" style="gap:10px"><b>${st.slot.it.name} · ${new Date(st.date+'T00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})} · ${t12(st.slot.start)}</b>
         <span class="muted" style="font-size:13px">${st.qty} ${st.qty>1?'guests':'guest'} · A$${st.slot.price*st.qty} · ${st.slot.dur} min</span>
         <div class="grid2"><input id="bf" placeholder="First name" autocomplete="given-name" value="${esc((S.me||{}).first||(S.name||''))}"><input id="bl" placeholder="Last name" autocomplete="family-name" value="${esc((S.me||{}).last||'')}"></div>
@@ -2244,7 +2244,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.act==='busyinfo'){tab='club';clubView='info';busyDay=new Date().getDay();location.hash=tab;render();window.scrollTo(0,0);}
   else if(t.dataset.act==='rnew'){const r={id:'r'+Date.now().toString(36),name:'Routine '+(routines().length+1),items:[]};routines().push(r);save();render();routinePicker(r.id);}
   else if(t.dataset.radd)routinePicker(t.dataset.radd);
-  else if(t.dataset.rdel){const r=routineById(t.dataset.rdel);if(r&&confirm('Delete '+r.name+'?')){S.routines=routines().filter(x=>x!==r);if(S.plan==='r:'+r.id){S.plan='start';S.planDay=0;}save();render();}}
+  else if(t.dataset.rdel){const r=routineById(t.dataset.rdel);if(r){const before={routines:routines().slice(),plan:S.plan,planDay:S.planDay};S.routines=routines().filter(x=>x!==r);if(S.plan==='r:'+r.id){S.plan='start';S.planDay=0;}save();render();undoToast('Deleted '+r.name,()=>{S.routines=before.routines;S.plan=before.plan;S.planDay=before.planDay;save();render();});}}
   else if(t.dataset.rstart){const r=routineById(t.dataset.rstart);S.plan='r:'+r.id;S.planDay=0;save();render();toast(r.name+' is now Today\'s session');}
   else if(t.dataset.rx){const [rid,ix]=t.dataset.rx.split(':');const r=routineById(rid);r.items.splice(+ix,1);save();render();}
   else if(t.dataset.goal){S.goal=t.dataset.goal;save();render();toast('Goal set: '+GOALS[S.goal].label);}
@@ -2502,5 +2502,71 @@ async function shareStory(blob){const tag='@beachousebondi';try{await navigator.
 
 </script>
 
+
+<!-- ===================== UI POLISH (added 21 Dec 2026) =====================
+  Small finishing touches from the "20 UI tips to send to Claude" video.
+  Each part says which tip it is. To undo everything: delete this block, and put back
+  the two one-line changes listed in the commit message (skeleton text, routine delete).
+    Tip 1   Skeleton: grey shimmer bars while live availability loads.
+    Tip 5   Undo: deleting a routine happens straight away, with Undo in the message.
+    Tip 10  Swipe to close: pull any bottom sheet down to close it.
+    Tip 11  Interruptible: grab a sheet mid-animation and it follows your finger.
+    Tip 13  Hit slop: the small round (i) info buttons get a 44px tap area.
+  Already in the app before this (no change): safe areas (14), same-width digits (16),
+  balanced headings (17), toasts, Book button locks while booking (19), tab fade-in (9).
+========================================================================== -->
+<style>
+/* Tip 1: skeleton bars */
+.ui-skel{display:grid;gap:10px}
+.ui-skel i{display:block;height:58px;border-radius:14px;border:1px solid var(--line);background:linear-gradient(90deg,rgba(255,255,255,.03) 0%,rgba(255,255,255,.09) 50%,rgba(255,255,255,.03) 100%);background-size:200% 100%;animation:uiShim 1.2s linear infinite}
+.ui-skel i:nth-child(2){width:86%}.ui-skel i:nth-child(3){width:70%}
+@keyframes uiShim{from{background-position:200% 0}to{background-position:-200% 0}}
+/* Tip 13: bigger invisible tap area around the 18px (i) buttons */
+.ib{position:relative}
+.ib::after{content:"";position:absolute;inset:-13px;border-radius:50%}
+/* Tip 10 + 11: sheet follows the finger, then springs back or slides away */
+.sheet .panel.ui-drag{animation:none!important;transition:none!important}
+.sheet .panel.ui-snap{transition:transform .28s cubic-bezier(.2,.8,.2,1)!important}
+/* Tip 5: Undo button inside a message */
+.toast.ui-undo{display:flex;align-items:center;gap:14px;pointer-events:auto}
+.toast.ui-undo button{font:inherit;font-weight:600;color:inherit;text-decoration:underline;padding:6px 2px;background:none;border:0}
+@media (prefers-reduced-motion:reduce){.ui-skel i{animation:none}.sheet .panel.ui-snap{transition:none!important}}
+</style>
+<script>
+/* Tip 5: a message with an Undo button. Stays 5 seconds. */
+function undoToast(msg,onUndo){
+  const t=document.createElement('div');t.className='toast ui-undo';
+  const span=document.createElement('span');span.textContent=msg;
+  const b=document.createElement('button');b.type='button';b.textContent='Undo';
+  b.onclick=()=>{t.remove();onUndo();};
+  t.append(span,b);document.body.appendChild(t);setTimeout(()=>t.remove(),5000);
+}
+
+/* Tip 10 + 11: pull a bottom sheet down to close it.
+   Only starts when the sheet is scrolled to the top, and never from a text box, slider or camera. */
+(function(){
+  let panel=null,startY=0,base=0,dy=0,lastY=0,lastT=0,speed=0;
+  const skip='input,textarea,select,canvas,video,[type=range],.sets';
+  function currentY(el){const m=getComputedStyle(el).transform;return m&&m!=='none'?new DOMMatrix(m).m42:0;}
+  document.addEventListener('touchstart',e=>{
+    const p=e.target.closest&&e.target.closest('.sheet .panel');
+    if(!p||p.scrollTop>0||e.target.closest(skip))return;
+    panel=p;base=Math.max(0,currentY(p));startY=lastY=e.touches[0].clientY;lastT=Date.now();dy=base;speed=0;
+    p.classList.remove('ui-snap');p.classList.add('ui-drag');p.style.transform='translateY('+base+'px)';
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!panel)return;const y=e.touches[0].clientY,now=Date.now();
+    if(panel.scrollTop>0){panel.style.transform='';panel=null;return;}
+    dy=Math.max(0,base+y-startY);speed=(y-lastY)/Math.max(1,now-lastT);lastY=y;lastT=now;
+    panel.style.transform='translateY('+dy+'px)';
+  },{passive:true});
+  document.addEventListener('touchend',()=>{
+    if(!panel)return;const p=panel;panel=null;
+    p.classList.remove('ui-drag');p.classList.add('ui-snap');
+    if(dy>120||(dy>30&&speed>0.6)){p.style.transform='translateY(110%)';setTimeout(()=>{if(p.isConnected)closeSheet();},260);}
+    else{p.style.transform='';}
+  });
+})();
+</script>
 </body>
 </html>
