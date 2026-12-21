@@ -141,6 +141,35 @@ nav.tabs button[aria-current="page"]::after{
   width:4px; height:4px; margin-left:-2px; border-radius:50%;
   background:var(--accent);
 }
+
+/* ============================================================
+   BUTTON FEEL (22 Dec 2026)
+   Buttons get a soft light on top, a thin edge and a small shadow.
+   When pressed they dip, change shade and lose the shadow.
+   The small buzz on tap is in tapBuzz() near the end of this file.
+   "body" in front makes these win over older .btn styles further down.
+   The website's My Account page uses the same look.
+   ============================================================ */
+body .btn{
+  background:linear-gradient(180deg,#fff,#e6e6e6); border:1px solid rgba(255,255,255,.75);
+  box-shadow:inset 0 1px 0 #fff, inset 0 -1px 0 rgba(0,0,0,.09), 0 1px 2px rgba(0,0,0,.6);
+}
+body .btn.gold{
+  background:linear-gradient(180deg,#D8B793,var(--accent)); border-color:rgba(255,236,214,.45);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), inset 0 -1px 0 rgba(0,0,0,.12), 0 1px 2px rgba(0,0,0,.6);
+}
+body .btn.ghost,body .slot,body .fb button,body .cardbtn{
+  background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03)); border:1px solid var(--line-2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.5);
+}
+body .slot[aria-pressed="true"],body .fb button[aria-pressed="true"]{background:var(--fg)}
+
+body button,body a.btn,body .item{-webkit-tap-highlight-color:transparent; touch-action:manipulation}
+body .btn,body .slot,body .fb button,body .cardbtn,body .chip,body nav.tabs button{transition:transform .13s ease,filter .13s ease,box-shadow .13s ease,background-color .2s,color .2s}
+body .btn:active{transform:translateY(1px) scale(.975); filter:brightness(.88); box-shadow:inset 0 2px 5px rgba(0,0,0,.25)}
+body .btn.ghost:active,body .slot:active,body .fb button:active,body .cardbtn:active,body .chip:active{transform:translateY(1px) scale(.97); filter:brightness(1.35)}
+body nav.tabs button:active{transform:scale(.93)}
+@media (prefers-reduced-motion:reduce){body .btn,body .slot,body .fb button,body .cardbtn,body .chip,body nav.tabs button{transition:none}}
 </style>
 </head>
 <body>
@@ -614,7 +643,7 @@ function seed(){
   // Demo history for the progress charts: sleep, food days and weekly recovery visits.
   const sleep={},food={};for(let i=1;i<=70;i++){sleep[dayISO(i)]=[6,7,7,8,7,8,6,7,8,9][i%10];if(i%3)food[dayISO(i)]={p:5,v:6,f:2,w:3,done:i%4!==0};}
   for(let w=2;w<10;w++){rec.push({r:'sauna',date:dayISO(w*7),mins:15},{r:'plunge',date:dayISO(w*7),mins:3});if(w%2)rec.push({r:'bath38',date:dayISO(w*7+3),mins:20});if(w%3===0)rec.push({r:'massage',date:dayISO(w*7+2),mins:60});}
-  return {mb:{plan:'Unlimited Gym + 38°',price:'$89 a week',next:dayISO(-5),visits:11,status:'Active'},onboarded:true,wear:null,sleep,food,dexa:[{date:dayISO(110),v:{bf:22.4,lean:63.1,fat:18.9,vat:640,bone:0.8}},{date:dayISO(18),v:{bf:20.1,lean:64.6,fat:16.8,vat:560,bone:0.9,la:3.5,ra:3.8,ll:10.9,rl:11.6,tr:31.2}}],bloods:[{date:dayISO(120),v:{hb:148,ferritin:120,iron:18,b12:310,vitd:58,glucose:5.1,hba1c:5.3,chol:5.4,ldl:3.2,hdl:1.2,trig:1.4,alt:31,egfr:96,crp:1.2,tsh:1.8,testo:16}},{date:dayISO(20),v:{hb:151,ferritin:135,iron:20,b12:340,vitd:44,glucose:4.9,hba1c:5.2,chol:5.6,ldl:3.3,hdl:1.3,trig:1.1,alt:28,egfr:98,crp:0.9,tsh:1.7,testo:18}}],sex:'m',name:'Matt',goal:'build',plan:'start',planDay:0,logs,rec,example:true,bw:[[dayISO(35),88.2],[dayISO(28),87.6],[dayISO(21),87.1],[dayISO(14),86.4],[dayISO(7),86.0],[dayISO(0),85.5]]};
+  return {mb:{plan:'Unlimited Gym + 38°',price:'$89 a week',next:dayISO(-5),status:'Active'},onboarded:true,wear:null,sleep,food,dexa:[{date:dayISO(110),v:{bf:22.4,lean:63.1,fat:18.9,vat:640,bone:0.8}},{date:dayISO(18),v:{bf:20.1,lean:64.6,fat:16.8,vat:560,bone:0.9,la:3.5,ra:3.8,ll:10.9,rl:11.6,tr:31.2}}],bloods:[{date:dayISO(120),v:{hb:148,ferritin:120,iron:18,b12:310,vitd:58,glucose:5.1,hba1c:5.3,chol:5.4,ldl:3.2,hdl:1.2,trig:1.4,alt:31,egfr:96,crp:1.2,tsh:1.8,testo:16}},{date:dayISO(20),v:{hb:151,ferritin:135,iron:20,b12:340,vitd:44,glucose:4.9,hba1c:5.2,chol:5.6,ldl:3.3,hdl:1.3,trig:1.1,alt:28,egfr:98,crp:0.9,tsh:1.7,testo:18}}],sex:'m',name:'Matt',goal:'build',plan:'start',planDay:0,logs,rec,example:true,bw:[[dayISO(35),88.2],[dayISO(28),87.6],[dayISO(21),87.1],[dayISO(14),86.4],[dayISO(7),86.0],[dayISO(0),85.5]]};
 }
 const API_HOST='https://beachouse-app.matty-462.workers.dev',API_BASE=(location.origin===API_HOST?'':API_HOST);const MB_BASE=API_BASE+'/api/mindbody',MB_KEY='bh_mb_sid';let MB_LIVE=false;
 (function(){const m=(location.hash||'').match(/^#mb=([a-z0-9]+)$/);if(m){if(m[1]!=='error'){try{localStorage.setItem(MB_KEY,m[1]);}catch(e){}}else window.__mbErr=true;history.replaceState(null,'',location.pathname+location.search);}})();
@@ -1931,7 +1960,7 @@ function mbRefresh(){const sid=mbSid();
     if(!r.ok){mbGateOffline();return null;}
     return r.json();
   }).then(d=>{if(!d)return;
-    if(d.status){S.mb={plan:d.plan||'Membership',price:d.price||'',next:d.next||null,visits:d.visits||0,status:d.status};S.mbReal=true;}
+    if(d.status){S.mb={plan:d.plan||'Membership',price:d.price||'',next:d.next||null,status:d.status};S.mbReal=true;}
     S.mbAccess={access:d.access||'ok',at:Date.now()};S.mbPhoto=d.photo||'';S.mbEmail=d.email||'';if(d.barcode)S.barcode=String(d.barcode);if(d.name&&!S.name)S.name=d.name;save();
     if(S.mbAccess.access==='ok')mbGateClose();else mbGate(S.mbAccess.access,d);
     render();
@@ -2018,14 +2047,15 @@ function mbGate(mode,d){if(mbGateSkip())return;d=d||{};
   extLinks(g);
   g.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const a=b.dataset.g;
     if(a==='in')mbLogin();else if(a==='again')mbRefresh();else if(a==='switch')mbSignOut(mbLogin);else if(a==='out')mbSignOut();});}
+// Membership card. Don't add gym visits here: the club doesn't want members to see how often they come (22 Dec 2026).
 function hubCard(){const mb=S.mb;
   if(mb)return `<section class="card"><div class="row between"><h2>Your membership${ib('Pulled from your Beachouse Mindbody account. Change or pause your membership from the links below.')}</h2><span class="pill ${mb.status==='Active'?'pr':''}">${esc(mb.status)}</span></div>
-   <div class="hubgrid"><div><span class="tag">Plan</span><b>${esc(mb.plan)}</b></div><div><span class="tag">You pay</span><b>${esc(mb.price||'-')}</b></div><div><span class="tag">Next payment</span><b>${mb.next?fmtDate(mb.next):'-'}</b></div><div><span class="tag">Visits this month</span><b>${mb.visits}</b></div></div>
+   <div class="hubgrid"><div><span class="tag">Plan</span><b>${esc(mb.plan)}</b></div><div><span class="tag">You pay</span><b>${esc(mb.price||'-')}</b></div><div><span class="tag">Next payment</span><b>${mb.next?fmtDate(mb.next):'-'}</b></div></div>
    ${S.example&&!S.mbReal?'<p class="note">Example membership. Real details appear once Mindbody sign-in is live.</p>':''}
    ${S.mbReal?'<button class="btn ghost small block" style="margin-top:8px" data-act="mblogout">Sign out of Mindbody</button>':''}
    <div class="row"><a class="btn ghost small" style="flex:1" href="${SITE}/memberships-passes" target="_blank" rel="noopener">Change plan</a><button class="btn ghost small" style="flex:1" data-act="support">Pause or cancel</button></div></section>`;
   if(isStore()&&!MB_LIVE)return '';
-  return `<section class="card"><h2>Your membership</h2><p class="muted" style="font-size:13px">Sign in with your Mindbody login to see your plan, what you pay and your visits. The same login will keep your workouts, progress and settings on every device.</p>
+  return `<section class="card"><h2>Your membership</h2><p class="muted" style="font-size:13px">Sign in with your Mindbody login to see your plan, what you pay and your next payment. The same login will keep your workouts, progress and settings on every device.</p>
    ${MB_LIVE?'<button class="btn block" data-act="mblogin">Sign in with Mindbody</button>':soon('<button class="btn block" tabindex="-1">Sign in with Mindbody</button>')}</section>`;}
 
 // ================= Members' picks: favourite workouts, shared by link =================
@@ -2448,6 +2478,15 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
   a.href=tagCheckoutUrl(a.href);const card=a.closest('section');const h=card&&card.querySelector('h2,h3');
   track('InitiateCheckout',{content_name:((h&&h.textContent)||a.textContent||'').trim().slice(0,80),destination:new URL(a.href).hostname});},true);
 (function(){const o=window.open;window.open=function(u,...r){try{if(u&&CHECKOUT_RX.test(String(u))){u=tagCheckoutUrl(String(u));track('InitiateCheckout',{destination:new URL(u).hostname});}}catch(e){}return o.call(window,u,...r);};})();
+
+// ---------- Small buzz on tap (added 22 Dec 2026) ----------
+// iPhone and Android app: the phone's own light tap. Android browser: a very short vibration.
+// iPhone browser: nothing, because Apple doesn't let websites vibrate the phone.
+function tapBuzz(){try{const P=window.Capacitor&&window.Capacitor.Plugins;
+    if(NATIVE&&P&&P.Haptics)P.Haptics.impact({style:'LIGHT'});
+    else if(navigator.vibrate)navigator.vibrate(8);}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,a.btn');if(b&&!b.disabled)tapBuzz();},true);
+document.addEventListener('touchstart',()=>{},{passive:true});   // lets iPhones show the pressed look
 
 // ---------- Share a finished session to Instagram Stories (added 16 Nov 2026) ----------
 // Member picks or takes a photo; we build a 1080x1920 story image with their stats and @beachousebondi on it,
