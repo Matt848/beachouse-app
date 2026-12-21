@@ -2068,9 +2068,51 @@ function trainToday(){return `${bodyTodayCard()}${sessionCardHTML()}${checkinCar
 // ================= Crew tab =================
 function viewCrew(){return `<section class="stack"><h1>Crew</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38°.</p></section>${crewCard()}${leaderboardCard()}${credit()}`;}
 
+
+// ================= TRAIN SUBSCRIPTION ($10 a month, members only) =================
+// What: members pay a monthly Apple subscription to open the Train tab (Marc's ask, agreed by Matt 22 Dec 2026).
+// How: Apple's own in-app subscription, through the @capgo/native-purchases plugin (Apple requires this for app features).
+// Switch off: set TRAIN_PAYWALL=false and Train is free again for every member.
+// The product id below must match the subscription made in App Store Connect (Beachouse Health Club > Subscriptions).
+const TRAIN_PAYWALL=true;
+const TRAIN_SUB_ID='com.beachousebondi.app.train.monthly';
+const TRAIN_PRICE_FALLBACK='$9.99';                                  // shown until Apple sends the real local price
+const TERMS_URL='https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'; // Apple's standard terms of use
+const PRIVACY_URL='https://matt848.github.io/beachouse-app/privacy.html';
+let trainSub={active:false,checked:false,busy:false,price:''};
+// The plugin only exists inside the iPhone app; on the web beta it is missing and Train stays locked.
+function iap(){try{return window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.NativePurchases||null;}catch(e){return null;}}
+function trainUnlocked(){return !TRAIN_PAYWALL||trainSub.active;}
+// Ask Apple whether this Apple account has an active Train subscription. Runs at start and after buy or restore.
+async function trainSubCheck(){const P=iap();if(!P){trainSub.checked=true;return;}
+  try{const r=await P.getPurchases({productType:'subs'});
+    trainSub.active=(r.purchases||[]).some(t=>t.productIdentifier===TRAIN_SUB_ID&&t.isActive!==false&&(!t.expirationDate||new Date(t.expirationDate)>new Date()));
+  }catch(e){}
+  if(!trainSub.price){try{const r=await P.getProduct({productIdentifier:TRAIN_SUB_ID,productType:'subs'});trainSub.price=r.product&&r.product.priceString||'';}catch(e){}}
+  trainSub.checked=true;if(tab==='train')render();}
+async function trainSubBuy(){const P=iap();if(!P){toast('Subscribe in the Beachouse iPhone app');return;}
+  if(trainSub.busy)return;trainSub.busy=true;render();
+  try{await P.purchaseProduct({productIdentifier:TRAIN_SUB_ID,productType:'subs',quantity:1});await trainSubCheck();if(trainSub.active)toast('Train is unlocked');}
+  catch(e){if(!/cancel/i.test(String(e&&e.message||e)))toast('Apple couldn\u2019t finish that. Try again.');}
+  trainSub.busy=false;render();}
+async function trainSubRestore(){const P=iap();if(!P){toast('Restore in the Beachouse iPhone app');return;}
+  try{await P.restorePurchases();}catch(e){}await trainSubCheck();toast(trainSub.active?'Train is unlocked':'No Train subscription found on this Apple account');render();}
+function trainManage(){const P=iap();if(P&&P.manageSubscriptions)P.manageSubscriptions().catch(()=>{});}
+// The page members see on Train until they subscribe. Apple asks for: name, length, price, and links to terms and privacy.
+function trainPaywall(){const price=trainSub.price||TRAIN_PRICE_FALLBACK;
+  return `<section class="stack"><h1>Train</h1><p class="muted">Your plan, every machine and your progress in one place.</p></section>
+  <section class="card stack">
+    <h2>Train membership</h2>
+    <p style="font-size:15px"><b>${esc(price)} a month</b></p>
+    <div class="list">${['A plan built around your goal and days','Scan any machine to log your sets','Targets that go up as you get stronger','Your strength and volume over time'].map(t=>`<div class="item"><span>${t}</span></div>`).join('')}</div>
+    <button class="btn block" data-act="trainbuy" ${trainSub.busy?'disabled':''}>${trainSub.busy?'Opening Apple\u2026':'Subscribe for '+esc(price)+' a month'}</button>
+    <button class="btn ghost block" data-act="trainrestore">Restore purchase</button>
+    <p class="muted" style="font-size:11px">Paid through your Apple account. Renews every month until you cancel, at least 24 hours before the end of the month, in your Apple account settings. <a href="${TERMS_URL}" target="_blank" rel="noopener">Terms of use</a> \u00b7 <a href="${PRIVACY_URL}" target="_blank" rel="noopener">Privacy</a></p>
+  </section>`;}
+
 function render(){setTimeout(sessionClock,0);
   if(guest)tab='join';                       // guests only see Join (see GUEST MODE)
-  const v=$('#view');v.innerHTML=VIEWS[tab]();if(tab!==lastTab){v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');lastTab=tab;}
+  const v=$('#view');v.innerHTML=(tab==='train'&&!trainUnlocked())?trainPaywall():VIEWS[tab]();   // see TRAIN SUBSCRIPTIONif(tab!==lastTab){v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');lastTab=tab;}
   $('#tabs').innerHTML=(guest?[['join','Join']]:TABS).map(([id,l])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${ICONS[id]}<span>${l}</span></button>`).join('');
   $('#avatarBtn').textContent=(S.name||'Me').slice(0,2).toUpperCase();
 }
@@ -2079,6 +2121,7 @@ function render(){setTimeout(sessionClock,0);
 function closeSheet(){const s=$('.sheet');if(s)s.remove();if(typeof stopCam==='function')stopCam();}
 function openSheet(html,bind){closeSheet();const s=document.createElement('div');s.className='sheet';s.innerHTML=`<div class="panel" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;s.addEventListener('click',e=>{if(e.target===s)closeSheet();});document.body.appendChild(s);bind&&bind(s);}
 function machineSheet(id){
+  if(!trainUnlocked()){tab='train';location.hash=tab;render();return;}   // Train subscription needed (see TRAIN SUBSCRIPTION)
   const m=M(id);const t=target(id);const b=best(id);const hist=logsFor(id).map(x=>[x.date,Math.round(m.cardio?x.sets[0][0]:e1rm(x))]);
   const start=[...Array(t.sets)].map(()=>[t.w||'',t.r||'']);
   openSheet(`
@@ -2212,6 +2255,8 @@ document.addEventListener('click',e=>{
   else if(t.dataset.fd){const k=t.dataset.fd;const st=+(t.dataset.fs||1);S.food=S.food||{};const d=S.food[dayISO(0)]=Object.assign({p:0,v:0,f:0,w:0},S.food[dayISO(0)]);d[k]=Math.max(0,Math.round((d[k]+st*(k==='w'?0.25:1))*100)/100);save();render();const ft=foodTargets();d.done=d.p>=ft.palms&&d.v>=ft.veg&&d.f>=ft.fruit&&d.w>=ft.water;save();if(st>0&&d.done)toast('Food guide complete for today. Come back tomorrow','pr');}
   else if(t.dataset.dxa)applyDexa([t.dataset.dxa]);
   else if(t.dataset.act==='dxall')applyDexa(dexaSuggestions().map(x=>x.id));
+  else if(t.dataset.act==='trainbuy')trainSubBuy();
+  else if(t.dataset.act==='trainrestore')trainSubRestore();
   else if(t.dataset.act==='dxreset'){S.planAdds=[];S.dexaDone=[];save();render();toast('Plan changes undone');}
   else if(t.dataset.pv){progView=t.dataset.pv;render();}
   else if(t.dataset.act==='orderblood')orderSheet();
@@ -2227,6 +2272,7 @@ function infoPop(txt){const o=document.createElement('div');o.className='sheet';
 document.addEventListener('click',e=>{const b=e.target.closest('[data-info]');if(b){e.stopPropagation();e.preventDefault();infoPop(b.dataset.info);}},true);
 window.addEventListener('hashchange',()=>{const h=location.hash.replace('#','');if(VIEWS[h]&&h!==tab){tab=h;render();}});
 render();
+trainSubCheck();                 // ask Apple if this account already has the Train subscription
 importPickFromHash();
 if(deep&&M(deep)){history.replaceState(null,'',location.pathname);setTimeout(()=>machineSheet(deep),950);}
 loadEvents();
