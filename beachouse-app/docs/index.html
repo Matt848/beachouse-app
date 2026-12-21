@@ -584,7 +584,7 @@ setTimeout(busyFetch,1500);setInterval(()=>{if(!document.hidden)busyFetch();},5*
 function busyInfo(){return busyReal()?`Live from members scanning in with the app over the last ${Math.min(BUSY.weeks,8)} weeks, updated with check-ins from the last hour.`:'Predicted from typical gym traffic for each hour. It switches to live check-in numbers once enough members are scanning in with the app.';}
 function busyCheckin(){const sid=mbSid&&mbSid();if(!sid)return;const n=new Date(),[o,c]=OPEN[n.getDay()],h=n.getHours()+n.getMinutes()/60;if(h<o-.25||h>c)return;
   fetch(API_BASE+'/api/busy/checkin',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});}
-function busyLevel(v){return v>=.7?{l:'Busy',c:'#d6735f'}:v>=.42?{l:'Not so busy',c:'var(--gold)'}:{l:'Quiet',c:'var(--good)'};}
+function busyLevel(v){return v>=.7?{l:'Busy',c:'var(--fg)'}:v>=.42?{l:'Not so busy',c:'var(--gold)'}:{l:'Quiet',c:'var(--good)'};}
 const hLabel=h=>{const hh=Math.floor(h),x=hh%12||12;return x+(h%1?':30':'')+(hh<12?'am':'pm');};
 function quietest(day){const pts=busyCurve(day);let best=null;for(let i=0;i+2<pts.length;i++){const a=(pts[i][1]+pts[i+1][1]+pts[i+2][1])/3;if(!best||a<best.a)best={a,h:pts[i][0]};}return best?`${hLabel(best.h)} – ${hLabel(Math.min(best.h+3,OPEN[day][1]))}`:'';}
 
@@ -1165,7 +1165,7 @@ function perksPage(tabs){
 function busyChart(day,h=90){const pts=busyCurve(day);const now=new Date();const nowH=now.getHours();const today=day===now.getDay();
  return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="${busyReal()?'Busy times':'Predicted busy times'}">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
  <div class="row between muted" style="font-size:10px"><span>${hLabel(pts[0][0])}</span><span>${hLabel(pts[Math.floor(pts.length/2)][0])}</span><span>${hLabel(pts[pts.length-1][0])}</span></div>
- <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Not so busy</span><span><i style="background:#d6735f"></i>Busy</span></div>`;}
+ <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Not so busy</span><span><i style="background:var(--fg)"></i>Busy</span></div>`;}
 let busyDay=new Date().getDay();
 function equipCard(){const room=r=>{const ms=MACHINES.filter(m=>(m.room||1)===r);const g={};ms.forEach(m=>{(g[m.zone]=g[m.zone]||[]).push(m)});return Object.entries(g).map(([z,l])=>`<p style="font-size:13px"><b>${z}:</b> <span class="muted">${l.map(m=>m.name+(m.brand?' ('+m.brand+')':'')).join(', ')}</span></p>`).join('');};
  return `<section class="card"><h2>Equipment${ib('Tap Train, then Machines, to open any of these and log your sets.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
@@ -1230,7 +1230,7 @@ function viewMedical(){const seg=`<div class="seg" role="group" aria-label="Heal
 function greet(){const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening';}
 
 // Body map (Fitbod-style): front and back figures, each muscle shaded by how recovered it is.
-function recCol(p){return p>=85?'var(--good)':p>=50?'var(--heat)':'#d6735f';}
+function recCol(p){return p>=85?'var(--good)':p>=50?'var(--heat)':'var(--fg)';}
 // Daily check-in (Equinox "Make Me" style): how you feel shapes today's advice.
 const MOODS={
   great:{l:'Ready to go',tip:'Go after it today. Your targets are set to push, and if a set feels easy the weight goes up next time.'},
@@ -1513,11 +1513,11 @@ function workedRecently(days=4){const w={};Object.keys(MUSCLES).forEach(k=>w[k]=
 // ================= Body map (anatomical figure) =================
 // Muscle outlines adapted from react-body-highlighter (MIT licence, (c) 2020 GV79).
 function bodyMap(rec,mode){
-  const col=k=>{if(!k)return '#2b2a27';if(mode==='worked'){const w=rec[k];return !w||!w.sets?'#2b2a27':w.sets>=8||w.hard?'#d6735f':w.sets>=4?'var(--heat)':'var(--gold)';}
+  const col=k=>{if(!k)return 'var(--surface-2)';if(mode==='worked'){const w=rec[k];return !w||!w.sets?'var(--surface-2)':w.sets>=8||w.hard?'var(--fg)':w.sets>=4?'var(--heat)':'var(--gold)';}
     if(k==='d_front')return recCol(Math.min(rec.frontdelts,rec.sidedelts));if(k==='d_back')return recCol(Math.min(rec.reardelts,rec.sidedelts));return recCol(rec[k]);};
   const fig=(list,label)=>`<svg viewBox="0 0 100 220" role="img" aria-label="${label} view">${list.map(([k,ps])=>ps.map(p=>`<polygon points="${p}" fill="${col(k)}" fill-opacity="${k?'.85':'1'}" stroke="#090908" stroke-width=".6"/>`).join('')).join('')}<text x="50" y="216" text-anchor="middle">${label.toUpperCase()}</text></svg>`;
-  const legend=mode==='worked'?`<div class="legend"><span><i style="background:var(--gold)"></i>Light</span><span><i style="background:var(--heat)"></i>Worked</span><span><i style="background:#d6735f"></i>Worked hard</span></div>`
-    :`<div class="legend"><span><i style="background:var(--good)"></i>Fresh</span><span><i style="background:var(--heat)"></i>Recovering</span><span><i style="background:#d6735f"></i>Rest</span></div>`;
+  const legend=mode==='worked'?`<div class="legend"><span><i style="background:var(--gold)"></i>Light</span><span><i style="background:var(--heat)"></i>Worked</span><span><i style="background:var(--fg)"></i>Worked hard</span></div>`
+    :`<div class="legend"><span><i style="background:var(--good)"></i>Fresh</span><span><i style="background:var(--heat)"></i>Recovering</span><span><i style="background:var(--fg)"></i>Rest</span></div>`;
   let foot='';if(mode!=='worked'){const det=recoveryDetail();const low=Object.keys(MUSCLES).filter(k=>rec[k]<85).sort((a,b)=>rec[a]-rec[b]);
     foot=`<p class="muted" style="font-size:13px;text-align:center">${low.length?'Still recovering: '+low.map(k=>`${MUSCLES[k]} ${rec[k]}%${det[k].left?` <span style="opacity:.7">(~${det[k].left}h)</span>`:''}`).join(' · '):'Every muscle group is fresh and ready to train.'}</p>`;}
   return `<div class="bodymap">${fig(BODY.front,'Front')}${fig(BODY.back,'Back')}</div>${legend}${foot}`;}
@@ -1525,7 +1525,7 @@ function therapistSheet(){const w=workedRecently(4);const list=Object.keys(MUSCL
   const inj=(S.injuries||[]).map(k=>INJURIES[k]);
   openSheet(`<p class="tag">Show your therapist</p><h1 style="font-size:30px">Where I've been <em>working</em></h1><p class="muted" style="font-size:13px">The last 4 days of training at Beachouse, so your therapist knows where to focus.</p>
    ${bodyMap(w,'worked')}
-   <div class="list">${list.length?list.map(k=>`<div class="item"><span><b>${MUSCLES[k]}</b><br><span class="meta">${Math.round(w[k].sets)} sets · last ${daysAgo(w[k].last)===0?'today':daysAgo(w[k].last)===1?'yesterday':daysAgo(w[k].last)+' days ago'}${w[k].hard?' · felt hard':''}</span></span><span class="pill" style="color:${w[k].sets>=8||w[k].hard?'#d6735f':'var(--heat)'};border-color:currentColor">${w[k].sets>=8||w[k].hard?'Likely sore':'Worked'}</span></div>`).join(''):'<div class="item muted">No training logged in the last 4 days.</div>'}</div>
+   <div class="list">${list.length?list.map(k=>`<div class="item"><span><b>${MUSCLES[k]}</b><br><span class="meta">${Math.round(w[k].sets)} sets · last ${daysAgo(w[k].last)===0?'today':daysAgo(w[k].last)===1?'yesterday':daysAgo(w[k].last)+' days ago'}${w[k].hard?' · felt hard':''}</span></span><span class="pill" style="color:${w[k].sets>=8||w[k].hard?'var(--fg)':'var(--heat)'};border-color:currentColor">${w[k].sets>=8||w[k].hard?'Likely sore':'Worked'}</span></div>`).join(''):'<div class="item muted">No training logged in the last 4 days.</div>'}</div>
    ${inj.length?`<p class="note heat">Injuries to work around: ${inj.join(', ')}.</p>`:''}`);}
 
 // ================= Massage =================
@@ -1796,7 +1796,7 @@ function cardSheet(){if(S.mbReal&&mbSid()){mbCardSheet();return;}const id=S.barc
 
 // ================= Today: your body + next workout =================
 function bodyTodayCard(){const rec=recovery(),det=recoveryDetail();const ks=Object.keys(MUSCLES);const ready=ks.filter(k=>rec[k]>=85),rest=ks.filter(k=>rec[k]<85).sort((a,b)=>rec[a]-rec[b]);const ses=sessionItems();
-  const mini=(list)=>`<svg viewBox="0 0 100 220" aria-hidden="true">${list.map(([k,ps])=>ps.map(p=>`<polygon points="${p}" fill="${!k?'#2b2a27':k==='d_front'?recCol(Math.min(rec.frontdelts,rec.sidedelts)):k==='d_back'?recCol(Math.min(rec.reardelts,rec.sidedelts)):recCol(rec[k])}" fill-opacity="${k?'.85':'1'}" stroke="#090908" stroke-width=".6"/>`).join('')).join('')}</svg>`;
+  const mini=(list)=>`<svg viewBox="0 0 100 220" aria-hidden="true">${list.map(([k,ps])=>ps.map(p=>`<polygon points="${p}" fill="${!k?'var(--surface-2)':k==='d_front'?recCol(Math.min(rec.frontdelts,rec.sidedelts)):k==='d_back'?recCol(Math.min(rec.reardelts,rec.sidedelts)):recCol(rec[k])}" fill-opacity="${k?'.85':'1'}" stroke="#090908" stroke-width=".6"/>`).join('')).join('')}</svg>`;
   return `<section class="card"><div class="row between"><h2>Your body today${ib(RECOVERY_INFO)}</h2><button class="muted" style="font-size:12px" data-tab="bath">Recovery ›</button></div>
    <div class="bodyrow"><div class="bodymini">${mini(BODY.front)}${mini(BODY.back)}</div>
     <div class="stack" style="gap:8px;font-size:13px"><span><span style="color:var(--good)">●</span> <b>Ready</b><br><span class="muted">${ready.length===ks.length?'Everything':ready.slice(0,5).map(k=>MUSCLES[k]).join(', ')+(ready.length>5?' +'+(ready.length-5):'')||'Nothing yet'}</span></span>
