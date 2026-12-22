@@ -939,25 +939,69 @@ const CLINIC={name:'Bondi Doctors',email:'info@bondidoctors.com',phone:'02 9365 
 function rng(mk){if(mk.r)return mk.r;return (S.sex==='f'?mk.f:mk.m);}
 function mstatus(mk,v){const [lo,hi]=rng(mk);if(v<lo)return 'low';if(v>hi)return 'high';return 'ok';}
 function lastTest(){return (S.bloods||[]).slice().sort((a,b)=>a.date<b.date?1:-1)[0];}
-function prevValue(id,beforeDate){const t=(S.bloods||[]).filter(b=>b.date<beforeDate&&b.v[id]!=null).sort((a,b)=>a.date<b.date?1:-1)[0];return t?t.v[id]:null;}
+function prevValue(id,beforeDate,list){const t=(list||S.bloods||[]).filter(b=>b.date<beforeDate&&b.v[id]!=null).sort((a,b)=>a.date<b.date?1:-1)[0];return t?t.v[id]:null;}
 function nextDue(){const t=lastTest();if(!t)return null;const d=new Date(t.date+'T00:00');d.setMonth(d.getMonth()+3);return localISO(d);}
-function rangeBar(mk,v){const [lo,hi]=rng(mk);const max=hi*1.5||1,min=lo>0?lo*0.5:0;const X=x=>Math.max(0,Math.min(100,(x-min)/(max-min)*100));
- return `<div style="position:relative;height:8px;border-radius:4px;background:var(--surface-2)"><div style="position:absolute;left:${X(lo)}%;width:${X(hi)-X(lo)}%;top:0;bottom:0;background:rgba(143,209,158,.25);border-radius:4px"></div><div style="position:absolute;left:calc(${X(v)}% - 5px);top:-2px;width:10px;height:12px;border-radius:3px;background:${mstatus(mk,v)==='ok'?'var(--good)':'var(--heat)'}"></div></div>`;}
+function rangeBar(mk,v){const [lo,hi]=rng(mk),[olo,ohi]=optRange(mk);const max=hi*1.5||1,min=lo>0?lo*0.5:0;const X=x=>Math.max(0,Math.min(100,(x-min)/(max-min)*100));
+ const dot={opt:'var(--good)',room:'var(--gold)'}[optStatus(mk,v)]||'var(--heat)';
+ return `<div style="position:relative;height:8px;border-radius:4px;background:var(--surface-2)"><div style="position:absolute;left:${X(lo)}%;width:${X(hi)-X(lo)}%;top:0;bottom:0;background:rgba(143,209,158,.18);border-radius:4px"></div><div style="position:absolute;left:${X(olo)}%;width:${X(ohi)-X(olo)}%;top:0;bottom:0;background:rgba(143,209,158,.45);border-radius:4px"></div><div style="position:absolute;left:calc(${X(v)}% - 5px);top:-2px;width:10px;height:12px;border-radius:3px;background:${dot}"></div></div>`;}
+
+// ---------- Blood optimisation (23 Dec 2026, for the ClearLabs partnership) ----------
+// Normal range = what the lab calls healthy. Optimal = the tighter target performance clinics aim for.
+// Optimal targets are a guide only. The lab's own range and the GP who reviews every ClearLabs result come first.
+// To change a target, edit its numbers here. m = male, f = female, r = everyone.
+const OPTIMAL={hb:{m:[140,170],f:[125,150]},ferritin:{m:[70,200],f:[50,150]},iron:{r:[13,27]},b12:{r:[300,700]},vitd:{r:[75,150]},
+ glucose:{r:[4.0,5.4]},hba1c:{r:[4.5,5.4]},chol:{r:[0,5.0]},ldl:{r:[0,2.6]},hdl:{r:[1.3,3.0]},trig:{r:[0,1.2]},
+ crp:{r:[0,1.0]},alt:{r:[0,30]},egfr:{r:[90,200]},tsh:{r:[0.5,2.5]},testo:{m:[15,35],f:[0.5,2.0]}};
+// One everyday next step per marker, shown when it's healthy but not yet optimal. No doses: supplements are a GP's call.
+const OPT_TIPS={hb:'Iron-rich food and steady training. Ask your GP if it stays low.',ferritin:'Iron-rich food with vitamin C, and keep tea and coffee away from meals.',
+ iron:'Iron-rich food with vitamin C, and keep tea and coffee away from meals.',b12:'Eggs, fish, dairy or lean meat. Plant-based? Ask your GP about B12.',
+ vitd:'Morning sun most days, plus oily fish and eggs.',glucose:'A 10-minute walk after meals, and protein and fibre at each one.',
+ hba1c:'Steady cardio most days and fewer sugary drinks.',chol:'More fibre (oats, beans), olive oil and oily fish twice a week.',
+ ldl:'More fibre (oats, beans), olive oil and oily fish twice a week.',hdl:'Regular cardio, plus olive oil, nuts and oily fish.',
+ trig:'Less alcohol and sugar, more oily fish.',crp:'Sleep 7 to 9 hours, use heat and cold recovery, and go easy on alcohol.',
+ alt:'Less alcohol and fewer ultra-processed foods.',egfr:'Drink water through the day and mention it to your GP.',
+ tsh:'Mention it to your GP at your next review.',testo:'Sleep 7 to 9 hours, lift weights and manage stress.'};
+function optRange(mk){const o=OPTIMAL[mk.id];if(!o)return rng(mk);return o.r||(S.sex==='f'?o.f:o.m);}
+// 'opt' = optimal, 'room' = healthy but not optimal yet, 'low' / 'high' = outside the lab range
+function optStatus(mk,v){const st=mstatus(mk,v);if(st!=='ok')return st;const [lo,hi]=optRange(mk);return v>=lo&&v<=hi?'opt':'room';}
+const OPT_LABEL={opt:'Optimal',room:'Room to improve',low:'Below range',high:'Above range'};
+function optScore(t){const ms=MARKERS.filter(m=>t&&t.v[m.id]!=null);if(!ms.length)return null;
+  const n=k=>ms.filter(m=>optStatus(m,t.v[m.id])===k).length;
+  return {pct:Math.round(n('opt')/ms.length*100),opt:n('opt'),room:n('room'),out:n('low')+n('high'),total:ms.length};}
+// How far a healthy marker is from its optimal zone, as a share of the zone's size (used to pick what to work on first)
+function optGap(mk,v){const [lo,hi]=optRange(mk);const w=(hi-lo)||1;return v<lo?(lo-v)/w:v>hi?(v-hi)/w:0;}
+function optimiseCard(t,list){const sc=optScore(t);if(!sc)return '';
+  const prevT=list.filter(b=>b.date<t.date).sort((a,b)=>a.date<b.date?1:-1)[0];const ps=optScore(prevT);
+  const focus=MARKERS.filter(m=>t.v[m.id]!=null&&optStatus(m,t.v[m.id])==='room').sort((a,b)=>optGap(b,t.v[b.id])-optGap(a,t.v[a.id])).slice(0,3);
+  return `<section class="card"><div class="row between"><h2>Your optimisation${ib('How many of your markers sit in the optimal zone: the tighter target performance clinics aim for, inside the normal lab range. A guide, not a diagnosis.')}</h2><span class="pill">${fmtDate(t.date)}</span></div>
+   <div class="row" style="gap:16px;align-items:center"><b style="font-size:44px;line-height:1">${sc.pct}%</b>
+    <span class="muted" style="font-size:13px">${sc.opt} of ${sc.total} markers optimal${ps?`<br>${sc.pct>=ps.pct?'Up':'Down'} ${Math.abs(sc.pct-ps.pct)} points since ${fmtDate(prevT.date)}`:''}</span></div>
+   <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Optimal ${sc.opt}</span><span><i style="background:var(--gold)"></i>Room to improve ${sc.room}</span><span><i style="background:var(--heat)"></i>Outside range ${sc.out}</span></div>
+   ${focus.length?`<div class="stack" style="gap:8px"><span class="tag">Focus next</span>${focus.map(m=>{const [lo,hi]=optRange(m);return `<div class="stack" style="gap:2px"><b>${m.name} <span class="muted" style="font-weight:400;font-size:12px">${t.v[m.id]} ${m.unit}, optimal ${lo>0?lo+'–':'under '}${hi}</span></b><span class="muted" style="font-size:13px">${OPT_TIPS[m.id]||''}</span></div>`}).join('')}</div>`:''}
+   <p class="muted" style="font-size:12px">Every ${CLEARLABS.name} result is reviewed by a GP. Talk to your doctor before changing medication or supplements.</p></section>`;}
+// Example results so anyone can see the screen before their first test. Made-up numbers, never saved, never a real person's.
+let bloodExample=false;
+const BLOOD_EXAMPLE=[
+ {date:'2026-09-15',v:{hb:142,ferritin:45,iron:15,b12:380,vitd:52,glucose:5.3,hba1c:5.4,chol:5.2,ldl:3.2,hdl:1.2,trig:1.4,crp:2.8,alt:28,egfr:96,tsh:2.0,testo:17}},
+ {date:'2026-12-10',v:{hb:148,ferritin:62,iron:18,b12:420,vitd:68,glucose:5.1,hba1c:5.3,chol:4.9,ldl:2.9,hdl:1.4,trig:1.0,crp:1.6,alt:24,egfr:98,tsh:1.8,testo:19}}];
 let progView='training';
 function viewHealth(){
-  const t=lastTest();const due=nextDue();
+  const list=bloodExample?BLOOD_EXAMPLE:(S.bloods||[]);
+  const t=list.slice().sort((a,b)=>a.date<b.date?1:-1)[0];const due=bloodExample?null:nextDue();
   let out=`<section class="card"><h2>Blood tests${ib('Order a test, add your results, and compare each test with the last. Ranges are typical lab ranges; your lab report takes priority. Results stay private to you.')}</h2>
    <div class="row" style="flex-wrap:wrap">${SOON.orderblood?soon('<button class="btn small" data-act="orderblood">Order a blood test</button>'):'<button class="btn small" data-act="orderblood">Order a blood test</button>'}<button class="btn ghost small" data-act="addblood">Add my results</button></div>
    ${due?`<p class="muted" style="font-size:13px">Next test due: <b style="color:var(--fg)">${fmtDate(due)}</b>${due<=dayISO(0)?' · due now':''}</p>`:''}</section>`;
-  if(!t)return out+`<p class="note">No results yet. Once you add your first test, each marker shows here against the typical range.</p>`;
+  if(!t)return out+`<p class="note">No results yet. Once you add your first test, each marker shows here against the normal and optimal range.</p><button class="btn ghost block" data-act="bloodexample">See an example</button>`;
+  if(bloodExample)out+=`<section class="card" style="border-color:var(--gold)"><div class="row between"><b>Example results</b><button class="btn ghost small" data-act="bloodexample">Hide example</button></div><p class="muted" style="font-size:13px">Made-up numbers to show how your results will look. Nothing here is saved.</p></section>`;
+  out+=optimiseCard(t,list);
   const flagged=MARKERS.filter(mk=>t.v[mk.id]!=null&&mstatus(mk,t.v[mk.id])!=='ok');
   if(flagged.length)out+=`<section class="card" style="border-color:var(--heat)"><h2 class="heat">Worth a chat with a doctor</h2><p>${flagged.map(m=>m.name).join(', ')} ${flagged.length>1?'are':'is'} outside the typical range. That's often nothing to worry about, but please talk to a health professional about it.</p>
    <p class="muted" style="font-size:13px">${CLINIC.name} · ${CLINIC.address}<br>${CLINIC.phone} · ${CLINIC.email}</p>
    <a class="btn small" style="justify-self:start" href="tel:${CLINIC.phone.replace(/\s/g,'')}">Call ${CLINIC.name}</a></section>`;
   const groups=[...new Set(MARKERS.map(m=>m.grp))];
   out+=`<section class="stack"><div class="row between"><h2>Results · ${fmtDate(t.date)}</h2><span class="muted" style="font-size:12px">vs previous</span></div>
-   ${groups.map(g=>{const ms=MARKERS.filter(m=>m.grp===g&&t.v[m.id]!=null);if(!ms.length)return '';return `<div class="card"><h3 style="font-size:14px">${g}</h3>${ms.map(mk=>{const v=t.v[mk.id];const p=prevValue(mk.id,t.date);const [lo,hi]=rng(mk);const st=mstatus(mk,v);
-     return `<div class="stack" style="gap:6px"><div class="row between"><span>${mk.name}</span><span style="font-variant-numeric:tabular-nums">${v} <span class="muted">${mk.unit}</span>${p!=null?` <span class="muted">${v>p?'↑':v<p?'↓':'→'} ${p}</span>`:''}</span></div>${rangeBar(mk,v)}<span class="muted" style="font-size:11px">Typical ${lo>0?lo+'–':'under '}${hi} ${mk.unit}${st!=='ok'?` · <span class="heat">${st==='low'?'below':'above'} range</span>`:''}</span></div>`}).join('')}</div>`}).join('')}
+   ${groups.map(g=>{const ms=MARKERS.filter(m=>m.grp===g&&t.v[m.id]!=null);if(!ms.length)return '';return `<div class="card"><h3 style="font-size:14px">${g}</h3>${ms.map(mk=>{const v=t.v[mk.id];const p=prevValue(mk.id,t.date,list);const [lo,hi]=rng(mk);const [olo,ohi]=optRange(mk);const st=optStatus(mk,v);
+     return `<div class="stack" style="gap:6px"><div class="row between"><span>${mk.name}</span><span style="font-variant-numeric:tabular-nums">${v} <span class="muted">${mk.unit}</span>${p!=null?` <span class="muted">${v>p?'↑':v<p?'↓':'→'} ${p}</span>`:''}</span></div>${rangeBar(mk,v)}<span class="muted" style="font-size:11px"><span style="color:${{opt:'var(--good)',room:'var(--gold)'}[st]||'var(--heat)'}">${OPT_LABEL[st]}</span> · target ${olo>0?olo+'–':'under '}${ohi} · normal ${lo>0?lo+'–':'under '}${hi} ${mk.unit}</span></div>`}).join('')}</div>`}).join('')}
   </section>
 `;
   return out;
@@ -2314,6 +2358,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.act==='support')supportSheet();
   else if(t.dataset.act==='mblogin'){mbLogin();}
   else if(t.dataset.act==='mbswitch'){mbSignOut(mbLogin);}
+  else if(t.dataset.act==='bloodexample'){bloodExample=!bloodExample;render();}
   else if(t.dataset.act==='mblogout'){mbSignOut();}
   else if(t.dataset.act==='card')cardSheet();
   else if(t.dataset.act==='therapist')therapistSheet();
