@@ -97,6 +97,7 @@ nav.tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1
 .week i.rec{background:var(--heat)}
 .beta{font-size:12px;line-height:1.5;color:var(--muted);border:1px solid var(--line);border-radius:14px;padding:10px 12px}.beta b{color:var(--gold-2,var(--fg));font-weight:500;letter-spacing:.14em;text-transform:uppercase;font-size:10px;margin-right:6px}
 .seg3{grid-template-columns:repeat(3,1fr)!important;border-radius:20px}
+.hubacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}.hubacts .btn{width:100%;text-align:center}
 .hubgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.hubgrid>div{display:grid;gap:2px;min-width:0}.hubgrid b{font-weight:400;font-size:15px}
 .heart{border:1px solid var(--line-2);border-radius:999px;padding:5px 10px;font-size:12px;color:var(--muted)}.heart.on{color:#d97a6c;border-color:#d97a6c}
 .note{font-size:12px;color:var(--muted);border-left:2px solid var(--line);padding-left:10px}
@@ -178,7 +179,7 @@ body nav.tabs button:active{transform:scale(.93)}
 <div class="app">
   <header class="top">
     <div class="wordmark" aria-label="Beachouse and 38° The Bathhouse">BΞACHOUSΞ<small>× 38° THE BATHHOUSE</small></div>
-    <span class="row" style="gap:8px"><button class="cardbtn" data-act="card" aria-label="Member card"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12M7 6v12M9.5 6v12M13 6v12M15 6v12M18 6v12M20 6v12"/></svg></button><button class="avatar" id="avatarBtn" aria-label="Your profile">MA</button></span>
+    <button class="avatar" id="avatarBtn" aria-label="Your profile" style="overflow:hidden;padding:0">MA</button>
   </header>
   <main id="view" aria-live="polite"></main>
   <nav class="tabs" aria-label="Main">
@@ -461,7 +462,7 @@ const ICONS={
  join:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
  scan:'<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>'
 };
-const TABS=[['home','Today'],['train','Train'],['bath','Recover'],['medical','Health'],['club','Club']];
+const TABS=[['home','Today'],['train','Train'],['bath','38°'],['medical','Health'],['club','Club']];
 
 // Starter machine list — Beachouse will name its own machines (e.g. "Leg Press 1") once Marc sends the list.
 const MACHINES=[
@@ -605,7 +606,7 @@ setTimeout(busyFetch,1500);setInterval(()=>{if(!document.hidden)busyFetch();},5*
 function busyInfo(){return busyReal()?`Live from members scanning in with the app over the last ${Math.min(BUSY.weeks,8)} weeks, updated with check-ins from the last hour.`:'Predicted from typical gym traffic for each hour. It switches to live check-in numbers once enough members are scanning in with the app.';}
 function busyCheckin(){const sid=mbSid&&mbSid();if(!sid)return;const n=new Date(),[o,c]=OPEN[n.getDay()],h=n.getHours()+n.getMinutes()/60;if(h<o-.25||h>c)return;
   fetch(API_BASE+'/api/busy/checkin',{method:'POST',headers:{authorization:'Bearer '+sid}}).catch(()=>{});}
-function busyLevel(v){return v>=.7?{l:'Busy',c:'var(--fg)'}:v>=.42?{l:'Not so busy',c:'var(--gold)'}:{l:'Quiet',c:'var(--good)'};}
+function busyLevel(v){return v>=.7?{l:'Peak',c:'var(--fg)'}:v>=.42?{l:'Steady',c:'var(--gold)'}:{l:'Quiet',c:'var(--good)'};}
 const hLabel=h=>{const hh=Math.floor(h),x=hh%12||12;return x+(h%1?':30':'')+(hh<12?'am':'pm');};
 function quietest(day){const pts=busyCurve(day);let best=null;for(let i=0;i+2<pts.length;i++){const a=(pts[i][1]+pts[i+1][1]+pts[i+2][1])/3;if(!best||a<best.a)best={a,h:pts[i][0]};}return best?`${hLabel(best.h)} – ${hLabel(Math.min(best.h+3,OPEN[day][1]))}`:'';}
 
@@ -839,9 +840,9 @@ function recBar(p){return `<div class="bar"><i class="${p<50?'low':p<85?'mid':''
 function sessionCardHTML(){const ses=sessionItems();return `
   <section class="card" id="sescard">
     <div class="row between"><h2>Today's session${ib('Tap Start session, then open each machine. Tick each set as you finish it and the rest timer starts on its own: '+fmtS(REST[S.goal||'build'])+' for your goal ('+GOALS[S.goal||'build'].label.toLowerCase()+'), plus 30 seconds on big leg lifts.')}</h2><span class="muted" style="font-size:12px">${esc(ses.day)}</span></div>
-    <div class="list">${ses.items.map(id=>{const m=M(id);const t=target(id);return `<button class="item" data-machine="${id}"><span><b>${m.name}</b><br><span class="meta">${esc(t.text)}</span></span><span class="chev">›</span></button>`}).join('')}</div>
+    ${S.sess?`<div class="list">${ses.items.map(id=>{const m=M(id);const t=target(id);return `<button class="item" data-machine="${id}"><span><b>${m.name}</b><br><span class="meta">${esc(t.text)}</span></span><span class="chev">›</span></button>`}).join('')}</div>`:`<p class="muted" style="font-size:14px">${ses.items.map(id=>M(id).name).join(', ')}</p>`}
     ${S.sess?`<div class="row between" style="background:var(--surface-2);border-radius:12px;padding:10px 14px"><span><span class="ai">Session running</span> <b id="sessclock" style="font-variant-numeric:tabular-nums">${fmtS((Date.now()-S.sess)/1000)}</b></span><button class="btn ghost small" data-act="nextday">Complete workout</button></div>
-    <button class="btn small" data-act="scan">Scan a machine</button>`:`<div class="row"><button class="btn small" style="flex:1" data-act="startsess">Start session</button><button class="btn ghost small" style="flex:1" data-act="scan">Scan a machine</button></div>`}
+    <button class="btn small" data-act="scan">Scan a machine</button>`:`<div class="row"><button class="btn gold small" style="flex:1" data-act="startsess">Start session</button><button class="btn ghost small" style="flex:1" data-act="scan">Scan a machine</button></div>`}
   </section>
 `;}
 // SIMPLER LAYOUT (22 Dec 2026, Marc's ask): Today keeps only the greeting, how busy it is, your membership and three quick buttons.
@@ -857,7 +858,6 @@ function viewHome(){
   ${betaNote()}
   ${busyNowCard()}
   ${hubCard()}
-  <section class="row" style="gap:10px"><button class="btn ghost small" style="flex:1" data-act="card">Member card</button><button class="btn ghost small" style="flex:1" data-act="book">Book 38°</button><button class="btn ghost small" style="flex:1" data-act="support">Help</button></section>
 `;
 }
 
@@ -871,7 +871,7 @@ function socialCard(){return `  <section class="stack">
 
 let zone='All',trainView='today';
 function viewTrain(){
-  const seg=`<div class="seg seg3" role="group" aria-label="Train view"><button data-tv="today" aria-pressed="${trainView==='today'}">Today</button><button data-tv="picks" aria-pressed="${trainView==='picks'}">Picks</button><button data-tv="machines" aria-pressed="${trainView==='machines'}">Machines</button><button data-tv="plans" aria-pressed="${trainView==='plans'}">Plans</button><button data-tv="routines" aria-pressed="${trainView==='routines'}">Routines</button><button data-tv="progress" aria-pressed="${trainView==='progress'}">Progress</button></div>`;
+  const seg=`<div class="seg seg3" role="group" aria-label="Train view"><button data-tv="today" aria-pressed="${trainView==='today'}">Today</button><button data-tv="machines" aria-pressed="${trainView==='machines'}">Machines</button><button data-tv="plans" aria-pressed="${trainView==='plans'}">Plans</button><button data-tv="routines" aria-pressed="${trainView==='routines'}">Routines</button><button data-tv="progress" aria-pressed="${trainView==='progress'}">Progress</button></div>`;
   if(trainView==='today')return `<section class="stack"><h1>Train</h1></section>${seg}${trainToday()}`;
   if(trainView==='picks')return `<section class="stack"><h1>Members' <em>picks</em></h1></section>${seg}${viewPicks()}`;
   if(trainView==='progress')return `<section class="stack"><h1>Train</h1></section>${seg}${viewProgress(true)}`;
@@ -1123,7 +1123,7 @@ function readiness(){const d=wearToday();return d&&d.recovery!=null?d.recovery:n
 function quickStart(){
   const st={name:S.name||'',goal:S.goal||'build',days:S.days||3,focus:S.focus||'balanced',level:'start',injuries:(S.injuries||[]).slice(),w:{}};
   const LV={start:['New to the gym','start'],some:['Trained before','strength'],lots:['Train most weeks','build']};
-  const steps=['name','goal','days','level','body','weights','done'];let i=0;
+  const steps=['goal','days','level','body','weights','done'];let i=0;   // no name step: the name comes from Mindbody
   const inp='style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit;width:100%;min-width:0"';
   const chip=(attr,k,l,on)=>`<button class="chip" ${attr}="${k}" aria-pressed="${on}">${l}</button>`;
   function body(){const s=steps[i];
@@ -1215,20 +1215,15 @@ function viewProgress(embedded){
 }
 
 // Recover, simplest first (22 Dec 2026): log a session, the weekly goal, recent sessions, then Guides that open when tapped.
+// 38° tab (23 Dec 2026, Matt): mainly booking the bathhouse. Phones aren't allowed inside, so members see the
+// session steps before they go in, then tap "I've done this" afterwards and their muscle recovery speeds up.
 function viewBath(){
-  const last=S.rec.slice().sort((a,b)=>a.date<b.date?1:-1).slice(0,6);
-  return `<section class="stack"><p class="tag">38° The Bathhouse</p><h1>Recover${ib('Heat and cold after training. Each 38° session in the 2 days after a workout speeds up your muscle recovery score. Weekly targets come from research on regular sauna and cold-water users: about 57 min of heat and 11 min of cold a week.')}</h1></section>
-  <section class="stack"><h2>Log a session</h2><div class="list">${RITUALS.map(r=>`<button class="item" data-rit="${r.id}"><span><b>${r.name}</b><br><span class="meta">${r.temp} · ${r.mins} min</span></span><span class="${r.kind}">+ Log</span></button>`).join('')}</div></section>
-  ${(()=>{const p=S.period||'week';const t=weekTotals(p);const g=goalTargets(p);return `<section class="card"><h2>Recovery goal · ${PERIODS[p].label.toLowerCase()}</h2>${periodSwitch()}${goalRow('Heat at 38°',t.heat,g.heat,' min',t.heatN+' sessions so far. Weekly target from research on regular sauna users (about 57 min a week). After training, every minute of heat speeds muscle recovery by about 0.5%, up to 8% a session.','var(--heat)')}${goalRow('Cold at 38°',t.cold,g.cold,' min',t.coldN+' plunges so far. Weekly target about 11 min (Søberg 2021). After training, every minute of cold speeds recovery by about 0.8%, up to 10%. If you\'re building muscle, avoid ice baths straight after weights.','var(--cold)')}</section>`})()}
-  <section class="stack"><h2>Recent</h2><div class="list">${last.length?last.map(x=>{const r=RITUALS.find(r=>r.id===x.r);return `<div class="item"><span>${r.name}</span><span class="meta">${fmtDate(x.date)}</span></div>`}).join(''):'<div class="item muted">Nothing logged yet.</div>'}</div></section>
-  <section class="stack"><h2>Guides</h2><div class="list">
-    <details class="item" style="display:block"><summary style="cursor:pointer"><b>How do you feel today?</b></summary><div class="stack" style="margin-top:10px">${feelCard()}${S.wear?wearCard():''}</div></details>
-    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Muscle recovery</b></summary><div class="stack" style="margin-top:10px"><section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}<button class="btn ghost small" data-act="science">The science behind it</button></section></div></details>
-    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Contrast protocol</b></summary><div class="stack" style="margin-top:10px">${protocolCard()}</div></details>
-    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Massage</b></summary><div class="stack" style="margin-top:10px">${massageCard()}</div></details>
-    <details class="item" style="display:block"><summary style="cursor:pointer"><b>Your recovery progress</b></summary><div class="stack" style="margin-top:10px">${recoverProgress()}</div></details>
-  </div></section>
-  <button class="btn gold block" data-act="book">Book at 38° The Bathhouse</button>`;
+  return `<section class="stack"><p class="tag">38° The Bathhouse</p><h1>Book and <em>recover</em></h1><p class="muted">Sauna, ice bath, the 38° mineral bath and massage, downstairs from the gym.</p></section>
+  <button class="btn gold block" data-act="book">Book a session at 38°</button>
+  ${protocolCard()}
+  <section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}</section>
+  ${massageCard()}
+  ${eventsCard()}`;
 }
 
 
@@ -1276,9 +1271,9 @@ function perksPage(tabs){
     <p class="note">Perks are for active members only.</p>${credit()}`;
 }
 function busyChart(day,h=90){const pts=busyCurve(day);const now=new Date();const nowH=now.getHours();const today=day===now.getDay();
- return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="${busyReal()?'Busy times':'Predicted busy times'}">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
+ return `<div style="display:flex;align-items:flex-end;gap:3px;height:${h}px" role="img" aria-label="Best times to train">${pts.map(([hr,v])=>{const L=busyLevel(v);const cur=today&&hr===nowH;return `<div title="${hLabel(hr)}: ${L.l}" style="flex:1;height:${Math.round(8+v*(h-8))}px;border-radius:4px;background:${L.c};opacity:${cur?1:.55};${cur?'box-shadow:0 0 0 1.5px var(--fg)':''}"></div>`}).join('')}</div>
  <div class="row between muted" style="font-size:10px"><span>${hLabel(pts[0][0])}</span><span>${hLabel(pts[Math.floor(pts.length/2)][0])}</span><span>${hLabel(pts[pts.length-1][0])}</span></div>
- <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Not so busy</span><span><i style="background:var(--fg)"></i>Busy</span></div>`;}
+ <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Steady</span><span><i style="background:var(--fg)"></i>Peak</span></div>`;}
 let busyDay=new Date().getDay();
 function equipCard(){const room=r=>{const ms=MACHINES.filter(m=>(m.room||1)===r);const g={};ms.forEach(m=>{(g[m.zone]=g[m.zone]||[]).push(m)});return Object.entries(g).map(([z,l])=>`<p style="font-size:13px"><b>${z}:</b> <span class="muted">${l.map(m=>m.name+(m.brand?' ('+m.brand+')':'')).join(', ')}</span></p>`).join('');};
  return `<section class="card"><h2>Equipment${ib('Tap Train, then Machines, to open any of these and log your sets.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
@@ -1289,15 +1284,14 @@ function viewClub(){
   if(clubView==='info'){const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
    return `<section class="stack"><h1>Club info</h1></section>${seg}
    ${equipCard()}
-   <section class="card"><div class="row between"><h2>Busy times</h2><span class="pill">Predicted</span></div>
+   <section class="card"><div class="row between"><h2>Best times to train</h2><span class="pill">Predicted</span></div>
     <div class="chips">${[1,2,3,4,5,6,0].map(d=>`<button class="chip" data-bd="${d}" aria-pressed="${d===busyDay}">${days[d]}</button>`).join('')}</div>
     ${busyChart(busyDay)}<p class="muted" style="font-size:12px">Quietest: ${quietest(busyDay)}.</p></section>
    <section class="card"><h2>Wi-Fi</h2><div class="row between"><span>Network<br><b>${WIFI.name}</b></span><span style="text-align:right">Password<br><b>${WIFI.pass||'Ask at reception'}</b></span></div>${WIFI.pass?'<button class="btn ghost small" data-act="copywifi">Copy password</button>':''}</section>
    <section class="card"><h2>Opening hours</h2><div class="stack">${HOURS.map(([d,h])=>`<div class="row between"><span>${d}</span><span class="muted" style="text-align:right">${h}</span></div>`).join('')}</div></section>
    <section class="stack"><h2>Common questions</h2><div class="list">${FAQS.map(([q,a])=>`<details class="item" style="display:block"><summary style="cursor:pointer"><b>${q}</b></summary><p class="muted" style="margin-top:8px">${a}</p></details>`).join('')}</div></section>
-   <button class="btn ghost block" data-act="suspend">Suspend my membership</button>
    <section class="card"><h2>Contact</h2><p>Level 1, 180 Campbell Parade, Bondi Beach</p><p class="muted">support@beachousebondi.com · 0484 243 085</p></section>
-   ${eventsCard()}${socialCard()}`;}
+   `;}
   return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens on the Beachouse website, and your app login is the email you join with.</p></section>${seg}${joinList()}`;}
 
 // The memberships to buy: shown in Club > Join and on the guest Join page.
@@ -1507,7 +1501,7 @@ function busyState(){const now=new Date();const d=now.getDay();const [o,c]=OPEN[
   return {open,L:busyLevel(v),d,nd,label,o,c,h};}
 function busyPill(){const b=busyState();return `<button class="livepill" data-act="busyinfo" aria-label="Gym status"><span class="dot" style="background:${b.open?b.L.c:'var(--muted)'}"></span><span id="livetxt">${b.open?b.L.l+' now':'Closed now'}</span></button>`;}
 function busyNowCard(){const b=busyState();
-  return `<section class="card" id="busycard"><div class="row between"><h2>Busy times${ib(busyInfo())}</h2>${busyPill()}</div>
+  return `<section class="card" id="busycard"><div class="row between"><h2>Best times to train${ib(busyInfo())}</h2>${busyPill()}</div>
   <p class="muted" style="font-size:13px">${b.open?'Open until '+hLabel(b.c)+'. Quietest today: '+quietest(b.d)+'.':'Opens '+hLabel(OPEN[b.nd][0])+' '+b.label.toLowerCase()+'. Quietest '+b.label.toLowerCase()+': '+quietest(b.nd)+'.'}</p>
   ${b.open?'':`<p class="tag" style="margin-top:2px">${b.label} · ${new Date(Date.now()+(b.nd===b.d?0:864e5)).toLocaleDateString('en-AU',{weekday:'long'})}</p>`}
   ${busyChart(b.nd,64)}</section>`;}
@@ -1772,7 +1766,7 @@ const SCIENCE=[
  {t:'Veg and fruit',b:'Australian guidelines are 6 serves of veg for men and 5 for women (19 to 50), plus 2 fruit. Colourful plants bring fibre, vitamins and antioxidants that support recovery and gut health.',a:'Your veg and fruit targets follow these serves.',src:'Australian Dietary Guidelines'},
  {t:'How your weights go up',b:'Muscles grow when the challenge slowly increases. Alternating heavier and lighter days, and adjusting to how a session felt, keeps progress steady without burning out.',a:'If you beat your target, the weight goes up. If it felt hard, it holds. After 2+ weeks off it drops 10%. If the muscle is under 60% recovered, it’s 10% lighter today.',src:'Progressive overload: Kraemer & Ratamess 2004'},
  {t:'Rest between sets',b:'Longer rests (2 to 3 minutes) let you lift heavier for strength. Shorter rests (45 to 90 seconds) suit muscle building and fitness. Big leg lifts need a little longer.',a:'Your rest timer is set by your goal, plus 30 seconds on big leg lifts.',src:'Schoenfeld 2016; ACSM 2009'},
- {t:'Busy times',b:'Built from members scanning in with the app: early mornings and after work are usually busiest, mid-morning to mid-afternoon is quietest.',a:'Until enough members are scanning in, it shows a prediction from typical gym traffic.',src:'Beachouse app check-ins'},
+ {t:'Best times to train',b:'Built from members scanning in with the app: early mornings and after work are usually busiest, mid-morning to mid-afternoon is quietest.',a:'Until enough members are scanning in, it shows a prediction from typical gym traffic.',src:'Beachouse app check-ins'},
  {t:'VO2 max',b:'VO2 max measures how much oxygen your body can use at full effort. Higher fitness is linked with a longer, healthier life, and it improves with 2 to 3 cardio sessions a week.',a:'Your result is rated against typical ranges for your age and sex. A low result can add cardio finishers to your sessions.',src:'ACSM fitness norms; Mandsager 2018 (JAMA Netw Open)'},
  {t:'Resting metabolism',b:'Your resting metabolic rate is the energy you burn doing nothing. Multiplied by your activity level it gives your daily calorie needs.',a:'Your calorie guide is resting rate \u00d7 1.5, then 15% less to lean out or 10% more to build muscle.',src:'Indirect calorimetry; Harris-Benedict activity factors'},
  {t:'Blood sugar',b:'Big swings in blood sugar can leave you tired and hungry. Eating protein and veg before carbs and walking after meals both flatten the spike.',a:'Glucose monitor results can add food tips and post-meal walks.',src:'Buffey 2022 (Sports Med); Shukla 2015 (Diabetes Care)'},
@@ -1792,12 +1786,13 @@ const PROTOCOLS={
  advanced:{l:'Advanced',sauna:20,ice:3,rest:5,rounds:3,note:'Regular bathhouse user, comfortable in the cold.'}
 };
 function protocolCard(){const k=S.proto||'beginner';const P=PROTOCOLS[k];
-  return `<section class="card"><div class="row between"><h2>Contrast protocol${ib('Sauna at 80 to 90\u00b0C, then the ice bath at 3 to 6\u00b0C, then rest. Remember the numbers before you go in: the bathhouse is phone-free. Step out early if you feel dizzy, drink water between rounds, and skip the ice bath if you have a heart condition or high blood pressure unless your doctor has OK\u2019d it.')}</h2></div>
+  return `<section class="card"><div class="row between"><h2>Your recovery session${ib('Sauna at 80 to 90\u00b0C, then the ice bath at 3 to 6\u00b0C, then rest. Remember the numbers before you go in: the bathhouse is phone-free. Step out early if you feel dizzy, drink water between rounds, and skip the ice bath if you have a heart condition or high blood pressure unless your doctor has OK\u2019d it.')}</h2></div>
    <div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="Level">${Object.entries(PROTOCOLS).map(([id,x])=>`<button data-proto="${id}" aria-pressed="${id===k}">${x.l}</button>`).join('')}</div>
    <div class="proto"><div><b>${P.sauna}</b><span class="heat">min sauna</span></div><i>\u2192</i><div><b>${P.ice}</b><span class="cold">min ice</span></div><i>\u2192</i><div><b>${P.rest}</b><span>min rest</span></div></div>
    <p class="proto-x">Repeat <b>${P.rounds}\u00d7</b> \u00b7 about ${(P.sauna+P.ice+P.rest)*P.rounds-P.rest} min</p>
    <p class="muted" style="font-size:13px;text-align:center">${P.note} Finish on cold to wake up, or on heat to wind down before bed.</p>
-   <button class="btn gold block" data-act="logproto">I did this · log it</button></section>`;}
+   <p class="muted" style="font-size:13px;text-align:center">Phones stay in the lockers, so check these steps before you go in.</p>
+   <button class="btn block" data-act="logproto">I\u2019ve done this</button></section>`;}
 // ---------- Progress over time: everything members log is kept and charted ----------
 function weeksBack(n){const out=[];const ws=new Date(weekStart()+'T00:00');for(let i=n-1;i>=0;i--){const d=new Date(ws);d.setDate(d.getDate()-7*i);out.push(isoLocal(d));}return out;}
 function inWeek(date,wk){const e=new Date(wk+'T00:00');e.setDate(e.getDate()+7);return date>=wk&&date<isoLocal(e);}
@@ -2203,11 +2198,15 @@ function mbGate(mode,d){if(mbGateSkip())return;d=d||{};
     if(a==='in')mbLogin();else if(a==='again')mbRefresh();else if(a==='switch')mbSignOut(mbLogin);else if(a==='out')mbSignOut();});}
 // Membership card. Don't add gym visits here: the club doesn't want members to see how often they come (22 Dec 2026).
 function hubCard(){const mb=S.mb;
-  if(mb)return `<section class="card"><div class="row between"><h2>Your membership${ib('Pulled from your Beachouse Mindbody account. Change or pause your membership from the links below.')}</h2><span class="pill ${mb.status==='Active'?'pr':''}">${esc(mb.status)}</span></div>
+  if(mb)return `<section class="card"><div class="row between"><h2>Your membership${ib('Pulled from your Beachouse Mindbody account. Suspend or cancel opens the form on the Beachouse website.')}</h2><span class="pill ${mb.status==='Active'?'pr':''}">${esc(mb.status)}</span></div>
    <div class="hubgrid"><div><span class="tag">Plan</span><b>${esc(mb.plan)}</b></div><div><span class="tag">You pay</span><b>${esc(mb.price||'-')}</b></div><div><span class="tag">Next payment</span><b>${mb.next?fmtDate(mb.next):'-'}</b></div></div>
    ${S.example&&!S.mbReal?'<p class="note">Example membership. Real details appear once Mindbody sign-in is live.</p>':''}
-   ${S.mbReal?'<button class="btn ghost small block" style="margin-top:8px" data-act="mblogout">Sign out of Mindbody</button>':''}
-   <div class="row"><a class="btn ghost small" style="flex:1" href="${JOIN}" target="_blank" rel="noopener">Change plan</a><button class="btn ghost small" style="flex:1" data-act="support">Pause or cancel</button></div></section>`;
+   <div class="hubacts">
+    <button class="btn small" data-act="book">Book a session</button>
+    <a class="btn ghost small" href="${SITE}/my-account" target="_blank" rel="noopener">Add card to Wallet</a>
+    <a class="btn ghost small" href="${SITE}/membership-suspension" target="_blank" rel="noopener">Suspend</a>
+    <a class="btn ghost small" href="${SITE}/membership-cancellation" target="_blank" rel="noopener">Cancel</a>
+   </div></section>`;
   if(isStore()&&!MB_LIVE)return '';
   return `<section class="card"><h2>Your membership</h2><p class="muted" style="font-size:13px">Sign in with your Mindbody login to see your plan, what you pay and your next payment. The same login will keep your workouts, progress and settings on every device.</p>
    ${MB_LIVE?'<button class="btn block" data-act="mblogin">Sign in with Mindbody</button>':soon('<button class="btn block" tabindex="-1">Sign in with Mindbody</button>')}</section>`;}
@@ -2248,7 +2247,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-pickshare]
 
 // ================= Train > Today: everything about today's training in one place =================
 // Train > Today is only training: what's ready, where you are in the cycle, today's session, this week, then the weekly check-in.
-function trainToday(){return `${bodyTodayCard()}${cycleCard()}${sessionCardHTML()}${goalsCard()}${checkinCard()}`;}
+function trainToday(){return `${bodyTodayCard()}${cycleCard()}${sessionCardHTML()}${checkinCard()}`;}
 
 // ================= Crew tab =================
 function viewCrew(){return `<section class="stack"><h1>Crew</h1><p class="muted">Train together. Visit every day as a crew and win a group session at 38°.</p></section>${crewCard()}${leaderboardCard()}${credit()}`;}
@@ -2299,7 +2298,8 @@ function render(){setTimeout(sessionClock,0);
   if(guest)tab='join';                       // guests only see Join (see GUEST MODE)
   const v=$('#view');v.innerHTML=(tab==='train'&&!trainUnlocked())?trainPaywall():VIEWS[tab]();   // see TRAIN SUBSCRIPTIONif(tab!==lastTab){v.classList.remove('enter');void v.offsetWidth;v.classList.add('enter');lastTab=tab;}
   $('#tabs').innerHTML=(guest?[['join','Join']]:TABS).map(([id,l])=>`<button data-tab="${id}" ${id===tab?'aria-current="page"':''}>${ICONS[id]}<span>${l}</span></button>`).join('');
-  $('#avatarBtn').textContent=(S.name||'Me').slice(0,2).toUpperCase();
+  // Profile button: the member's photo from Mindbody in a circle, or their initials if there's no photo.
+  const ab=$('#avatarBtn');if(S.mbPhoto)ab.innerHTML=`<img src="${esc(S.mbPhoto)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block" onerror="this.remove()">`;else ab.textContent=(S.name||'Me').slice(0,2).toUpperCase();
 }
 
 // ---------- sheets ----------
@@ -2356,18 +2356,17 @@ function scanSheet(){
    s=>{startCam(s);s.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){stopCam();machineSheet(b.dataset.pick);}});});
 }
 function profileSheet(){
-  openSheet(`<h1 style="font-size:22px">Profile</h1>${accountBlock()}<p class="muted" style="font-size:13px">Your focus and any injuries shape your sessions and recovery goals.</p>${betaNote()}
-   <label class="stack" for="pname"><span class="tag">Name</span></label><input id="pname" value="${esc(S.name)}" style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit">
+  openSheet(`<h1 style="font-size:22px">Profile</h1>${memberBlock()}${USER?accountBlock():''}<p class="muted" style="font-size:13px">Your focus and any injuries shape your sessions and recovery goals.</p>${betaNote()}
    <span class="tag">Goal</span><div class="chips">${Object.entries(GOALS).map(([k,g])=>`<button class="chip" data-pg="${k}" aria-pressed="${S.goal===k}">${g.label}</button>`).join('')}</div>
    <span class="tag">Focus</span><div class="chips">${Object.entries(FOCUS).map(([k,f])=>`<button class="chip" data-pf="${k}" aria-pressed="${(S.focus||'balanced')===k}">${f.label}</button>`).join('')}</div>
    <span class="tag">Injuries to work around</span><div class="chips" style="flex-wrap:wrap">${Object.entries(INJURIES).map(([k,l])=>`<button class="chip" data-pi="${k}" aria-pressed="${(S.injuries||[]).includes(k)}">${l}</button>`).join('')}</div>
    <button class="btn block" id="psave">Save</button>
    <button class="btn ghost block" id="pquick">Redo quick start</button>
    <button class="btn ghost block" id="pclear">Clear my history</button>
-   <p class="note">Membership, bookings and door check-in appear here once the app is linked to Mindbody.</p><p class="muted" style="font-size:12px;text-align:center"><a href="privacy.html" target="_blank" style="color:inherit">Privacy policy</a> · <a href="support.html" target="_blank" style="color:inherit">Support</a></p>`,
+   <p class="muted" style="font-size:12px;text-align:center"><a href="privacy.html" target="_blank" style="color:inherit">Privacy policy</a> · <a href="support.html" target="_blank" style="color:inherit">Support</a></p>`,
    s=>{bindAccount(s);s.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{S.focus=b.dataset.pf;s.querySelectorAll('[data-pf]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
    s.querySelectorAll('[data-pi]').forEach(b=>b.onclick=()=>{const k=b.dataset.pi;const a=new Set(S.injuries||[]);a.has(k)?a.delete(k):a.add(k);S.injuries=[...a];b.setAttribute('aria-pressed',a.has(k));});
-   s.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{S.goal=b.dataset.pg;s.querySelectorAll('[data-pg]').forEach(x=>x.setAttribute('aria-pressed',x===b));});s.querySelector('#psave').onclick=()=>{S.name=s.querySelector('#pname').value.trim()||S.name;save();closeSheet();render();toast('Saved');};
+   s.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{S.goal=b.dataset.pg;s.querySelectorAll('[data-pg]').forEach(x=>x.setAttribute('aria-pressed',x===b));});s.querySelector('#psave').onclick=()=>{save();closeSheet();render();toast('Saved');};
        s.querySelector('#pquick').onclick=()=>{closeSheet();quickStart();};
        s.querySelector('#pclear').onclick=()=>{S={name:S.name,goal:S.goal,plan:S.plan,planDay:0,logs:[],rec:[],bw:[],example:false,onboarded:false};save();closeSheet();render();toast('History cleared');};});
 }
@@ -2424,7 +2423,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.prog){progM=t.dataset.prog;render();}
   else if(t.dataset.rit){{const R=RITUALS.find(r=>r.id===t.dataset.rit);if(R.kind==='cold'&&condFlag('noCold')&&!confirm('Ice baths are paused for your health condition. Log it anyway?'))return;const e={r:R.id,date:dayISO(0),mins:R.mins,at:Date.now()};S.rec.push(e);save();render();toast(`${R.name} logged: ${boostText(e)}`);}}
   else if(t.dataset.act==='scan')scanSheet();
-  else if(t.dataset.act==='startsess'){S.sess=Date.now();save();render();sessionClock();toast('Session started');}
+  else if(t.dataset.act==='startsess'){S.sess=Date.now();save();render();sessionClock();toast('Session started');const c=document.getElementById('sescard');if(c&&c.scrollIntoView)c.scrollIntoView({block:'start',behavior:'smooth'});}
   else if(t.dataset.act==='nextday'){const mins=S.sess?Math.round((Date.now()-S.sess)/60000):0;S.sess=null;S.planDay++;stopRest();save();render();summarySheet(mins);}
   else if(t.dataset.act==='bw')bwSheet();
   else if(t.dataset.cv){clubView=t.dataset.cv;render();}
@@ -2534,6 +2533,10 @@ function authGate(mode){if(!SB)return;mode=mode||'signup';let g=document.getElem
       else if(mode==='newpass'){if(pass.length<8)throw new Error('Use at least 8 characters for your password.');const {error}=await SB.auth.updateUser({password:pass});if(error)throw error;g.remove();toast('Password updated');}
     }catch(e){err(friendlyAuthError(e));}finally{const bb=g.querySelector('#ago');if(bb)bb.disabled=false;}};
   const first=g.querySelector('input');if(first)setTimeout(()=>first.focus(),50);}
+// The member's Beachouse (Mindbody) login: photo, name and email, with sign out.
+function memberBlock(){if(!S.mbReal&&!S.mbEmail)return '';
+  return `<div class="card" style="gap:10px"><div class="row" style="gap:12px;align-items:center">${S.mbPhoto?`<img src="${esc(S.mbPhoto)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">`:''}<span><b>${esc(S.name||'Member')}</b><br><span class="muted" style="font-size:13px">${esc(S.mbEmail||'')}</span></span></div>
+   <p class="muted" style="font-size:12px;margin:0">Signed in with your Beachouse membership.</p><button class="btn ghost small" data-act="mblogout">Sign out</button></div>`;}
 function accountBlock(){if(!SB)return'';
   return USER?`<div class="card stack" style="gap:8px"><span class="tag">Account</span><b style="font-weight:500">${esc(USER.email||'')}</b><p class="muted" style="font-size:12px;margin:0">Your training is saved to your account and syncs across your devices.</p><div class="row" style="gap:8px"><button class="btn ghost small" style="flex:1" id="alogout">Log out</button><button class="btn ghost small" style="flex:1" id="adelete">Delete account</button></div></div>`
   :`<div class="card stack" style="gap:8px"><span class="tag">Account</span><p class="muted" style="font-size:13px;margin:0">Create an account so your progress is saved and safe if you change phones.</p><div class="row" style="gap:8px"><button class="btn gold small" style="flex:1" id="asignup">Create account</button><button class="btn ghost small" style="flex:1" id="alogin">Log in</button></div></div>`;}
