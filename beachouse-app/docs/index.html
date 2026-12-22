@@ -557,27 +557,30 @@ const RITUALS=[
  {id:'massage',name:'Massage',temp:'Any style',mins:60,kind:'massage'}
 ];
 
-// Live prices and Mindbody checkout links from beachousebondi.com/memberships-passes (14 Nov 2026).
-const MB='https://go.mindbodyonline.com/book/app/pricing/bus_11kR7VmBzUMcSk1Ms_/';
+// Current passes and prices, copied from beachousebondi.com/join (23 Dec 2026).
+// To change a pass: edit its line here. "pass" is the number the website uses in its join link.
+const JOIN='https://www.beachousebondi.com/join';
+const joinLink=pass=>JOIN+'?pass='+pass;
 const MEMBERSHIPS=[
- {name:'Off Peak 6 Month',price:'$61.50',per:'per week',badge:'Best value',points:['Mon–Thu 9am–4pm, Fri–Sun any time','Gym only','26 weekly payments, then week to week','$50 joining fee','Suspend up to 8 weeks a year'],url:MB+'cntr_11kR7VmBzUMcSEbyCp'},
- {name:'Off Peak 3 Month',price:'$71.50',per:'per week',points:['Mon–Thu 9am–4pm, Fri–Sun any time','Gym only','13 weekly payments, then week to week','$50 joining fee'],url:MB+'cntr_11kR7VmBzUMcSEbyDq'},
- {name:'Performance · Gym + Bathhouse',price:'$260',per:'per week',badge:'30 spots',points:['Full-access gym, 1 visit a day','One 90-min 38° Bathhouse session a day','12 weekly payments, then 30 days’ notice'],url:MB+'cntr_11kR7VmBzUMcSEby8k'},
- {name:'Single Pass',price:'$45',per:'one visit',points:['Off-peak entry','Bring a friend: send them this link'],url:MB+'po_11kR7VmBzUMcSF7hKi'}
+ {name:'3 Month Minimum',price:'$71.50',per:'per week',points:['Gym any time','13 weekly payments, then week to week','$50 joining fee'],url:joinLink(115)},
+ {name:'6 Month Minimum',price:'$61.50',per:'per week',badge:'Best value',points:['Gym any time','26 weekly payments, then week to week','$50 joining fee','Suspend up to 8 weeks a year'],url:joinLink(111)},
+ {name:'Single Entry',price:'$45',per:'one visit',points:['One gym visit, any time','Bring a friend: send them this pass'],url:joinLink(100333)},
+ {name:'7 Day Pass',price:'$150',per:'7 days',points:['Gym any time for 7 days'],url:joinLink(100334)},
+ {name:'1 Month',price:'$450',per:'paid upfront',points:['30 days of gym any time'],url:joinLink(100043)},
+ {name:'12 Month',price:'$3,200',per:'paid upfront',points:['A full year of gym any time'],url:joinLink(100022)}
 ];
 
 // Example "What's on" entries — the live app pulls these from the Beachouse calendar and Instagram.
 
 
 
-const HOURS=[['Mon–Thu','6am – 9pm'],['Friday','6am – 8pm'],['Sat–Sun','7am – 5:30pm'],['Public holidays','7am – 5:30pm'],['Off-peak access','Mon–Thu 9am – 4pm, Fri–Sun any time']];
+const HOURS=[['Mon–Thu','6am – 9pm'],['Friday','6am – 8pm'],['Sat–Sun','7am – 5:30pm'],['Public holidays','7am – 5:30pm']];
 const WIFI={name:'Beachouse Guest',pass:'guestG2026'};
 const FAQS=[
  ['How do I get in?','Entry is by app only. Log in with the email you bought your membership with.'],
- ['What are off-peak hours?','Monday to Thursday 9am – 4pm, and any time Friday to Sunday. You can\u2019t enter outside your hours.'],
- ['Can I bring a friend?','Yes. Send them a link to buy an off-peak single pass ($45). You both train in off-peak hours.'],
- ['Can I suspend my membership?','On the 6-month off-peak membership you can suspend up to 8 weeks every 12 months, at $10 a week. Use the suspend form below.'],
- ['Is the Bathhouse included?','Only with the Performance membership, which includes one 90-minute 38° session a day.'],
+ ['Can I bring a friend?','Yes. Send them the Single Entry pass ($45) and you can train together.'],
+ ['Can I suspend my membership?','On the 6 Month Minimum membership you can suspend up to 8 weeks every 12 months, at $10 a week. Use the suspend form below.'],
+ ['Is the Bathhouse included?','Gym passes are gym only. Gym and Bathhouse passes are on the Beachouse website, and you can book 38\u00b0 sessions directly.'],
  ['Can I bring my dog?','Yes, dogs are welcome.'],
  ['Where are you?','Level 1, 180 Campbell Parade, Bondi Beach. 38° The Bathhouse is right downstairs.']
 ];
@@ -1232,18 +1235,16 @@ function viewClub(){
    <button class="btn ghost block" data-act="suspend">Suspend my membership</button>
    <section class="card"><h2>Contact</h2><p>Level 1, 180 Campbell Parade, Bondi Beach</p><p class="muted">support@beachousebondi.com · 0484 243 085</p></section>
    ${eventsCard()}${socialCard()}`;}
-  return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens securely in Mindbody, and your app login is the email you buy with.</p></section>${seg}${joinList()}`;}
+  return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Pick a membership or pass. Checkout opens on the Beachouse website, and your app login is the email you join with.</p></section>${seg}${joinList()}`;}
 
 // The memberships to buy: shown in Club > Join and on the guest Join page.
 function joinList(){
-  return `<a class="btn block" href="https://www.beachousebondi.com/memberships-passes" target="_blank" rel="noopener">Apply for full access</a>
-  <p class="note">Off-peak means Mon–Thu 9am–4pm and any time Fri–Sun. Full-access weekly memberships are by application.</p>
-  ${MEMBERSHIPS.map(m=>`<section class="card"><div class="row between"><h3>${m.name}</h3>${m.badge?`<span class="badge">${m.badge}</span>`:''}</div>
+  return `${MEMBERSHIPS.map(m=>`<section class="card"><div class="row between"><h3>${m.name}</h3>${m.badge?`<span class="badge">${m.badge}</span>`:''}</div>
     <p class="price">${m.price} <small>${m.per}</small></p><ul class="ticks">${m.points.map(p=>`<li>${p}</li>`).join('')}</ul>
-    <a class="btn block" href="${m.url}" target="_blank" rel="noopener">Buy now</a></section>`).join('')}${credit()}`;}
+    <a class="btn block" href="${m.url}" target="_blank" rel="noopener">Join now</a></section>`).join('')}${credit()}`;}
 function suspendSheet(){
   const inp='style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--fg);font:inherit;width:100%"';
-  openSheet(`<h1 style="font-size:22px">Suspend membership</h1><p class="muted" style="font-size:13px">6-month off-peak members can suspend up to 8 weeks every 12 months, at $10 a week.</p>
+  openSheet(`<h1 style="font-size:22px">Suspend membership</h1><p class="muted" style="font-size:13px">6 Month Minimum members can suspend up to 8 weeks every 12 months, at $10 a week.</p>
    <form id="susf" class="stack">
     <label class="stack"><span class="tag">Full name</span><input id="sn" required ${inp} value="${esc(S.name||'')}"></label>
     <label class="stack"><span class="tag">Email you signed up with</span><input id="se" type="email" required ${inp}></label>
@@ -1255,18 +1256,6 @@ function suspendSheet(){
   s=>s.querySelector('#susf').addEventListener('submit',e=>{e.preventDefault();const v=id=>s.querySelector('#'+id).value;
     const body=`Name: ${v('sn')}\nEmail: ${v('se')}\nStart date: ${v('sd')}\nWeeks: ${v('sw')}\nReason: ${v('sr')}`;
     location.href='mailto:support@beachousebondi.com?subject='+encodeURIComponent('Membership suspension request')+'&body='+encodeURIComponent(body);toast('Opening email');}));
-}
-
-function viewBuy(){
-  return `<section class="stack"><h1>Join Beachouse</h1><p class="muted">Memberships and passes. Checkout is secure through Mindbody, and your app login is the email you buy with.</p></section>
-  <a class="btn block" href="https://www.beachousebondi.com/memberships-passes" target="_blank" rel="noopener">Apply for full access</a>
-  <p class="note">Off-peak means Mon–Thu 9am–4pm and any time Fri–Sun. Full-access weekly memberships are by application.</p>
-  ${MEMBERSHIPS.map(m=>`<section class="card">
-    <div class="row between"><h3>${m.name}</h3>${m.badge?`<span class="badge">${m.badge}</span>`:''}</div>
-    <p class="price">${m.price} <small>${m.per}</small></p>
-    <ul class="ticks">${m.points.map(p=>`<li>${p}</li>`).join('')}</ul>
-    <a class="btn block" href="${m.url}" target="_blank" rel="noopener">Buy now</a>
-  </section>`).join('')}${credit()}`;
 }
 
 let healthView='results';
@@ -1403,13 +1392,13 @@ const SUPPORT=[
  {id:'hours',q:'Opening hours',k:/hour|open|clos|what time|public holiday|christmas/i,a:()=>HOURS.map(h=>h.join(': ')).join('\n')},
  {id:'wifi',q:'Wi-Fi',k:/wi-?fi|internet/i,a:()=>`Network: ${WIFI.name}\nPassword: ${WIFI.pass}`,acts:[['copy','Copy password',WIFI.pass]]},
  {id:'entry',q:'I can\u2019t get in',k:/get in|entry|log ?in|password|door|access|locked out/i,
-  a:'Entry is through the Beachouse app. Log in with the email you bought your membership with. Forgotten your password? Tap Forgot password on the login screen.\nOff-peak memberships only open the door Mon\u2013Thu 9am\u20134pm and any time Fri\u2013Sun.'},
+  a:'Entry is through the Beachouse app. Log in with the email you bought your membership with. Forgotten your password? Tap Forgot password on the login screen.'},
  {id:'billing',q:'Billing and payments',k:/bill|charg|payment|debit|card|refund|invoice|fee/i,
   a:'Memberships are paid weekly. For a charge you don\u2019t recognise, a refund or a new card, send the team the date and amount and we\u2019ll sort it.',acts:[['team','Message the team','Billing']]},
  {id:'friend',q:'Bring a friend',k:/friend|guest|partner|mate|visitor/i,
-  a:'Yes. Send them the link for an off-peak single pass ($45) and you can train together in off-peak hours.',acts:[['link','Single pass link',MB+'po_11kR7VmBzUMcSF7hKi']]},
+  a:'Yes. Send them the Single Entry pass ($45) and you can train together.',acts:[['link','Single Entry link',joinLink(100333)]]},
  {id:'bath',q:'38\u00b0 The Bathhouse',k:/bath|sauna|ice|plunge|38|sound|massage|facial/i,
-  a:'The Bathhouse is included with the Performance membership: one 90-minute session a day. Everyone else can book sessions, sound sessions and treatments with 38\u00b0 directly.',acts:[['link','Book at 38\u00b0',TRYBE]]},
+  a:'Gym passes are gym only. Gym and Bathhouse passes are on the Beachouse website, and anyone can book sessions, sound sessions and treatments with 38\u00b0 directly.',acts:[['link','Book at 38\u00b0',TRYBE]]},
  {id:'other',q:'Something else',k:/^$/,a:'No problem. Tell us what\u2019s going on and the team will reply by email.',acts:[['team','Message the team','General']]}
 ];
 function supportSheet(){
@@ -2100,16 +2089,18 @@ function guestPage(){
     noclient:'No Beachouse membership matches '+(d.email?'<b>'+esc(d.email)+'</b>':'that login')+'. Sign in with the email you joined with, or ask at the front desk.',
     apple:'Sign in with Apple hides your email, so we can\'t find your membership. Please sign in with your email or Google.',
     lapsed:'Your membership isn\'t active. Renew below, then tap Sign in to check again.'}[m]||'';
-  const again=(m==='noclient'||m==='apple')?'mbSignOut(mbLogin)':'mbLogin()';
+  // The button uses data-act (handled in the main click handler). An inline onclick can't reach
+  // mbLogin because all the app code sits inside one function, so the button did nothing (fixed 23 Dec 2026).
+  const again=(m==='noclient'||m==='apple')?'mbswitch':'mblogin';
   return `<section class="stack"><h1>Join <em>Beachouse</em></h1><p class="muted">${msg}</p>
-    <button class="btn gold block" onclick="${again}">Already a member? Sign in</button></section>
+    <button class="btn gold block" data-act="${again}">Already a member? Sign in</button></section>
     ${joinList()}`;}
 
 function mbGate(mode,d){if(mbGateSkip())return;d=d||{};
   if(GUEST_MODES.includes(mode)){guestMode(mode,d);return;}let g=document.getElementById('mbGate');
   if(!g){g=document.createElement('div');g.id='mbGate';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');document.body.appendChild(g);if(typeof closeSheet==='function')closeSheet();}
   g.style.cssText='position:fixed;inset:0;z-index:70;background:var(--bg,#0b0b0b);overflow:auto;padding:max(64px,env(safe-area-inset-top)) 24px 40px;display:flex;align-items:center';
-  const join=`<a class="btn ghost block" href="${SITE}/memberships-passes" target="_blank" rel="noopener">Not a member yet? Join Beachouse</a>`;
+  const join=`<a class="btn ghost block" href="${JOIN}" target="_blank" rel="noopener">Not a member yet? Join now</a>`;
   const out=`<button class="btn ghost small" data-g="out" style="align-self:center;opacity:.75">Sign out</button>`;
   const V={
    signin:`<h1>Members <em>only</em></h1><p class="muted">Sign in with your Beachouse Mindbody account to use the app. Use the email or Google login you joined with.</p>
@@ -2129,7 +2120,7 @@ function mbGate(mode,d){if(mbGateSkip())return;d=d||{};
      <a class="btn gold block" href="${MB_PAY_URL}" target="_blank" rel="noopener">Update payment on Mindbody</a>
      <button class="btn ghost block" data-g="again">I've updated it</button><p class="muted" style="font-size:12px;text-align:center">Stuck? Ask at the front desk.</p>${out}`,
    lapsed:`<h1>Your membership <em>isn't active</em></h1><p class="muted">Renew your membership or buy a pass to use the app.</p>
-     <a class="btn gold block" href="${SITE}/memberships-passes" target="_blank" rel="noopener">See memberships and passes</a>
+     <a class="btn gold block" href="${JOIN}" target="_blank" rel="noopener">Join now</a>
      <button class="btn ghost block" data-g="again">I've renewed, check again</button>${out}`};
   g.innerHTML=`<div class="stack" style="max-width:440px;width:100%;margin:0 auto;gap:14px"><div class="wordmark" aria-label="Beachouse and 38° The Bathhouse">BΞACHOUSΞ<small>× 38° THE BATHHOUSE</small></div>${V[mode]||V.signin}</div>`;
   extLinks(g);
@@ -2141,7 +2132,7 @@ function hubCard(){const mb=S.mb;
    <div class="hubgrid"><div><span class="tag">Plan</span><b>${esc(mb.plan)}</b></div><div><span class="tag">You pay</span><b>${esc(mb.price||'-')}</b></div><div><span class="tag">Next payment</span><b>${mb.next?fmtDate(mb.next):'-'}</b></div></div>
    ${S.example&&!S.mbReal?'<p class="note">Example membership. Real details appear once Mindbody sign-in is live.</p>':''}
    ${S.mbReal?'<button class="btn ghost small block" style="margin-top:8px" data-act="mblogout">Sign out of Mindbody</button>':''}
-   <div class="row"><a class="btn ghost small" style="flex:1" href="${SITE}/memberships-passes" target="_blank" rel="noopener">Change plan</a><button class="btn ghost small" style="flex:1" data-act="support">Pause or cancel</button></div></section>`;
+   <div class="row"><a class="btn ghost small" style="flex:1" href="${JOIN}" target="_blank" rel="noopener">Change plan</a><button class="btn ghost small" style="flex:1" data-act="support">Pause or cancel</button></div></section>`;
   if(isStore()&&!MB_LIVE)return '';
   return `<section class="card"><h2>Your membership</h2><p class="muted" style="font-size:13px">Sign in with your Mindbody login to see your plan, what you pay and your next payment. The same login will keep your workouts, progress and settings on every device.</p>
    ${MB_LIVE?'<button class="btn block" data-act="mblogin">Sign in with Mindbody</button>':soon('<button class="btn block" tabindex="-1">Sign in with Mindbody</button>')}</section>`;}
@@ -2322,6 +2313,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.act==='guide'||t.dataset.act==='gorec'){tab='bath';location.hash=tab;render();window.scrollTo(0,0);}
   else if(t.dataset.act==='support')supportSheet();
   else if(t.dataset.act==='mblogin'){mbLogin();}
+  else if(t.dataset.act==='mbswitch'){mbSignOut(mbLogin);}
   else if(t.dataset.act==='mblogout'){mbSignOut();}
   else if(t.dataset.act==='card')cardSheet();
   else if(t.dataset.act==='therapist')therapistSheet();
