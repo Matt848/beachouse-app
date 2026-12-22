@@ -1064,13 +1064,17 @@ function addDexaSheet(){const inp='style="background:var(--surface-2);border:1px
 
 // ---------- Training suggestions from results ----------
 // General exercise guidance only (in line with public health advice), never treatment. Always paired with "talk to your doctor".
-function resultTips(){const t=lastTest();const tips=[];if(!t)return tips;const st=id=>{const mk=MARKERS.find(m=>m.id===id);return t.v[id]!=null?mstatus(mk,t.v[id]):'ok';};
+// SWITCHED OFF for 1.3 (rules check, 23 Dec 2026): blood results no longer change training, recovery or food.
+// Apps that change a plan from blood results can count as a medical device in Australia, so this stays off until a
+// GP-led setup is in place. Set to true to bring it back. Members' saved results and past approvals are kept, just not used.
+const BLOOD_TRAINING=false;
+function resultTips(){if(!BLOOD_TRAINING)return [];const t=lastTest();const tips=[];if(!t)return tips;const st=id=>{const mk=MARKERS.find(m=>m.id===id);return t.v[id]!=null?mstatus(mk,t.v[id]):'ok';};
   if(['ldl','chol','trig','glucose','hba1c'].some(k=>st(k)==='high')||st('hdl')==='low')tips.push({k:'cardio',title:'Add steady cardio',body:'Some heart or blood sugar markers are above range. Regular moderate cardio is one of the best-supported habits for these: aim for 30 minutes of brisk walking on the treadmill or easy bike, 5 days a week.',goal:150});
   if(st('vitd')==='low')tips.push({k:'sun',title:'Train outside when you can',body:'Vitamin D is below range. Our bodies make it from sunlight, so a morning run club or outdoor session helps. Ask your doctor whether you need more.'});
   if(st('crp')==='high')tips.push({k:'recover',title:'Prioritise recovery',body:'Your inflammation marker is up. We’ve eased your training and raised your heat and cold goal for now. Check with your doctor if it stays high.'});
   if(st('ferritin')==='low'||st('hb')==='low'||st('iron')==='low')tips.push({k:'easy',title:'Keep intensity moderate',body:'Iron or haemoglobin is below range, which can make hard sessions feel tougher. Keep sessions moderate and talk to your doctor before pushing intensity.'});
   return tips;}
-function hasTip(k){const t=lastTest();return !!t&&(S.applied||{})[t.date]&&resultTips().some(x=>x.k===k);}
+function hasTip(k){if(!BLOOD_TRAINING)return false;const t=lastTest();return !!t&&(S.applied||{})[t.date]&&resultTips().some(x=>x.k===k);}
 function cardioWeek(){const ws=weekStart();return S.logs.filter(l=>l.date>=ws&&M(l.m).cardio).length*20;}
 function tipsCard(){const tips=resultTips();const food=resultFood();if(!tips.length&&!food.length)return '';const t=lastTest();const done=(S.applied||{})[t.date];
   return `<section class="card" style="border-color:${done?'var(--line)':'var(--good)'}"><div class="row between"><h2>From your blood results${ib('General guidance, not medical advice. Talk to your doctor about your results.')}</h2><span class="ai">${done?'Applied':'Ready to apply'}</span></div>
@@ -1090,10 +1094,10 @@ const FOOD_FOCUS={
  heart:{t:'Heart-friendly swaps',f:'Oats, beans and lentils, nuts, olive oil, oily fish twice a week. Cut back on fried food, processed meat and butter.'},
  sugar:{t:'Steady blood sugar',f:'Wholegrains, plenty of fibre, protein at every meal. Swap soft drinks and juice for water.'},
  calm:{t:'Calm inflammation',f:'Oily fish, colourful veg and berries, extra-virgin olive oil. Go easy on alcohol and ultra-processed snacks.'}};
-function resultFood(){const t=lastTest();if(!t)return [];const st=id=>{const mk=MARKERS.find(m=>m.id===id);return t.v[id]!=null?mstatus(mk,t.v[id]):'ok';};const out=[];
+function resultFood(){if(!BLOOD_TRAINING)return [];const t=lastTest();if(!t)return [];const st=id=>{const mk=MARKERS.find(m=>m.id===id);return t.v[id]!=null?mstatus(mk,t.v[id]):'ok';};const out=[];
   if(['ferritin','iron','hb'].some(k=>st(k)==='low'))out.push('iron');if(st('b12')==='low')out.push('b12');if(st('vitd')==='low')out.push('vitd');
   if(['ldl','chol','trig'].some(k=>st(k)==='high')||st('hdl')==='low')out.push('heart');if(['glucose','hba1c'].some(k=>st(k)==='high'))out.push('sugar');if(st('crp')==='high')out.push('calm');return out;}
-function appliedFood(){const t=lastTest();return t&&(S.applied||{})[t.date]?resultFood():[];}
+function appliedFood(){if(!BLOOD_TRAINING)return [];const t=lastTest();return t&&(S.applied||{})[t.date]?resultFood():[];}
 function bodyKg(){const b=(S.bw||[]).slice(-1)[0];return b?b[1]:75;}
 function sessionDoneToday(){return S.logs.some(l=>l.date===dayISO(0));}
 function foodToday(){const d=(S.food||{})[dayISO(0)]||{p:0,v:0,w:0};return d;}
@@ -1729,9 +1733,9 @@ function conditionsCard(){const act=condActive();const pend=(S.condPending||[]).
    </section>`;}
 function connectedCard(){const n=(S.bloods||[]).length,d=(S.dexa||[]).length,sg=testSuggestions();
   const row=(t,m,on,lab)=>`<div class="item"><span><b>${t}</b><br><span class="meta">${m}</span></span><span class="${on?'pill pr':'muted'}">${lab}</span></div>`;
-  return `<section class="card"><h2>Connected to your health${ib('Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.')}</h2>
+  return `<section class="card"><h2>Connected to your health${ib(BLOOD_TRAINING?'Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.':'DEXA scans, conditions and tests feed into your training, recovery and food targets, and nothing changes until you approve it. Blood results are shown for you to go over with your GP.')}</h2>
    <div class="list">
-    ${row('Blood tests',n?n+' test'+(n>1?'s':'')+' on file \u00b7 adjusts training, recovery and food':'Adjusts training, recovery and food',n,n?'Linked':'Not yet')}
+    ${row('Blood tests',BLOOD_TRAINING?(n?n+' test'+(n>1?'s':'')+' on file \u00b7 adjusts training, recovery and food':'Adjusts training, recovery and food'):(n?n+' test'+(n>1?'s':'')+' on file':'See your results in one place'),n,n?'Linked':'Not yet')}
     ${row('DEXA body composition',d?d+' scan'+(d>1?'s':'')+' on file \u00b7 evens out your training':'Evens out muscle by body part',d,d?'Linked':'Not yet')}
     ${row('Conditions',condActive().length?condActive().map(k=>CONDITIONS[k].name).join(', '):'Adjusts exercise and recovery',condActive().length,condActive().length?'Applied':'Optional')}
     ${(SOON.wear?soon:(x=>x))(`<button class="item" style="width:100%" data-act="addwear"><span><b>Wearable</b><br><span class="meta">${wearToday()?'Today\u2019s numbers added':('Type in recovery, HRV and sleep'+(isStore()?'':' \u00b7 auto-sync coming soon'))}</span></span><span class="${wearToday()?'pill pr':'muted'}">${wearToday()?'Added':'+ Add'}</span></button>`)}
@@ -2414,7 +2418,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.hv){healthView=t.dataset.hv;render();}
 
   else if(t.dataset.act==='gohealth'){tab='medical';healthView='results';render();window.scrollTo(0,0);}
-  else if(t.dataset.act==='applyres'){const lt=lastTest();S.applied=Object.assign({},S.applied,{[lt.date]:true});save();render();toast('Training, recovery and food updated');}
+  else if(t.dataset.act==='applyres'&&BLOOD_TRAINING){const lt=lastTest();S.applied=Object.assign({},S.applied,{[lt.date]:true});save();render();toast('Training, recovery and food updated');}
   else if(t.dataset.act==='unapply'){const lt=lastTest();S.applied=Object.assign({},S.applied);delete S.applied[lt.date];save();render();toast('Changes undone');}
   else if(t.dataset.fd){const k=t.dataset.fd;const st=+(t.dataset.fs||1);S.food=S.food||{};const d=S.food[dayISO(0)]=Object.assign({p:0,v:0,f:0,w:0},S.food[dayISO(0)]);d[k]=Math.max(0,Math.round((d[k]+st*(k==='w'?0.25:1))*100)/100);save();render();const ft=foodTargets();d.done=d.p>=ft.palms&&d.v>=ft.veg&&d.f>=ft.fruit&&d.w>=ft.water;save();if(st>0&&d.done)toast('Food guide complete for today. Come back tomorrow','pr');}
   else if(t.dataset.dxa)applyDexa([t.dataset.dxa]);
