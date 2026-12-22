@@ -891,6 +891,17 @@ function viewTrain(){
 }
 
 
+// ================= Health rules switches (23 Dec 2026) =================
+// A check of the Australian rules on health advice in apps (medical device rules) found these features need a doctor
+// behind them before they go live. Each one is switched off here. Nothing is deleted and members' saved data is kept.
+// Set a switch to true to bring a feature back. (Two more switches sit with the bloods code: BLOOD_OPTIMISE, BLOOD_TRAINING.)
+const BLOOD_RANGES=false;     // in/out-of-range labels on blood results (they used general ranges, not the member's own lab report)
+const HEALTH_REMINDERS=false; // blanket "next test due" / "next scan due" every 3 months
+const CONDITIONS_ON=false;    // Health conditions list that changes training (existing picks keep heat, cold and machine swaps paused)
+const GLUCOSE_ON=false;       // glucose monitor test, its food card and the walk-after-meals nudge
+const DEXA_HEALTH=false;      // DEXA cardio suggestion from body fat, and the bone density field
+const GP_FINDER='https://www.healthdirect.gov.au/australian-health-services'; // healthdirect (government) GP finder
+
 // ---------- Health: blood tests ----------
 // Typical adult reference ranges used by Australian labs. The lab report's own ranges always take priority.
 const MARKERS=[
@@ -935,7 +946,6 @@ async function syncClearLabs(){
     (j.results||[]).forEach(res=>{const v={};Object.entries(res.markers||{}).forEach(([c,x])=>{const id=CLEARLABS.codes[c];if(id&&x!=null)v[id]=Number(x);});
       if(Object.keys(v).length&&!(S.bloods||[]).some(b=>b.date===res.date&&b.src==='clearlabs')){S.bloods=(S.bloods||[]).concat([{date:res.date,v,src:'clearlabs'}]);added++;}});
     if(added){save();toast('New blood results from '+CLEARLABS.name);}}catch(e){}}
-const CLINIC={name:'Bondi Doctors',email:'info@bondidoctors.com',phone:'02 9365 2833',address:'19-23 O’Brien St, Bondi Beach'};
 function rng(mk){if(mk.r)return mk.r;return (S.sex==='f'?mk.f:mk.m);}
 function mstatus(mk,v){const [lo,hi]=rng(mk);if(v<lo)return 'low';if(v>hi)return 'high';return 'ok';}
 function lastTest(){return (S.bloods||[]).slice().sort((a,b)=>a.date<b.date?1:-1)[0];}
@@ -990,30 +1000,28 @@ const BLOOD_EXAMPLE=[
 let progView='training';
 function viewHealth(){
   const list=bloodExample?BLOOD_EXAMPLE:(S.bloods||[]);
-  const t=list.slice().sort((a,b)=>a.date<b.date?1:-1)[0];const due=bloodExample?null:nextDue();
-  let out=`<section class="card"><h2>Blood tests${ib('Order a test, add your results, and compare each test with the last. Ranges are typical lab ranges; your lab report takes priority. Results stay private to you.')}</h2>
+  const t=list.slice().sort((a,b)=>a.date<b.date?1:-1)[0];const due=(bloodExample||!HEALTH_REMINDERS)?null:nextDue();
+  let out=`<section class="card"><h2>Blood tests${ib('Add your results and compare each test with the last. Your lab report shows the range for each result. Results stay private to you.')}</h2>
    <div class="row" style="flex-wrap:wrap">${SOON.orderblood?soon('<button class="btn small" data-act="orderblood">Order a blood test</button>'):'<button class="btn small" data-act="orderblood">Order a blood test</button>'}<button class="btn ghost small" data-act="addblood">Add my results</button></div>
    ${due?`<p class="muted" style="font-size:13px">Next test due: <b style="color:var(--fg)">${fmtDate(due)}</b>${due<=dayISO(0)?' · due now':''}</p>`:''}</section>`;
-  if(!t)return out+`<p class="note">No results yet. Once you add your first test, each marker shows here against the normal lab range.</p>${BLOOD_OPTIMISE?'<button class="btn ghost block" data-act="bloodexample">See an example</button>':''}`+bloodDisclaimer();
+  if(!t)return out+`<p class="note">No results yet. Once you add your first test, each marker shows here with your last result beside it.</p>${BLOOD_OPTIMISE?'<button class="btn ghost block" data-act="bloodexample">See an example</button>':''}`+bloodDisclaimer();
   if(bloodExample)out+=`<section class="card" style="border-color:var(--gold)"><div class="row between"><b>Example results</b><button class="btn ghost small" data-act="bloodexample">Hide example</button></div><p class="muted" style="font-size:13px">Made-up numbers to show how your results will look. Nothing here is saved.</p></section>`;
   out+=optimiseCard(t,list);
   const flagged=MARKERS.filter(mk=>t.v[mk.id]!=null&&mstatus(mk,t.v[mk.id])!=='ok');
-  if(flagged.length)out+=`<section class="card" style="border-color:var(--heat)"><h2 class="heat">Worth a chat with a doctor</h2><p>${flagged.map(m=>m.name).join(', ')} ${flagged.length>1?'are':'is'} outside the typical range. That's often nothing to worry about, but please talk to a health professional about it.</p>
-   <p class="muted" style="font-size:13px">${CLINIC.name} · ${CLINIC.address}<br>${CLINIC.phone} · ${CLINIC.email}</p>
-   <a class="btn small" style="justify-self:start" href="tel:${CLINIC.phone.replace(/\s/g,'')}">Call ${CLINIC.name}</a></section>`;
+  if(BLOOD_RANGES&&flagged.length)out+=`<section class="card" style="border-color:var(--heat)"><h2 class="heat">Worth a chat with your GP</h2><p>${flagged.map(m=>m.name).join(', ')} ${flagged.length>1?'are':'is'} outside the typical range. Please talk to your GP about it.</p></section>`;
   const groups=[...new Set(MARKERS.map(m=>m.grp))];
-  out+=`<section class="stack"><div class="row between"><h2>Results · ${fmtDate(t.date)}</h2><span class="muted" style="font-size:12px">vs previous</span></div>
+  out+=`<section class="stack"><div class="row between"><h2>Results · ${fmtDate(t.date)}</h2><span class="muted" style="font-size:12px">vs previous</span></div>${BLOOD_RANGES?'':'<p class="muted" style="font-size:13px">Check each result against the range printed on your lab report.</p>'}
    ${groups.map(g=>{const ms=MARKERS.filter(m=>m.grp===g&&t.v[m.id]!=null);if(!ms.length)return '';return `<div class="card"><h3 style="font-size:14px">${g}</h3>${ms.map(mk=>{const v=t.v[mk.id];const p=prevValue(mk.id,t.date,list);const [lo,hi]=rng(mk);const [olo,ohi]=optRange(mk);const st=optStatus(mk,v);
-     return `<div class="stack" style="gap:6px"><div class="row between"><span>${mk.name}</span><span style="font-variant-numeric:tabular-nums">${v} <span class="muted">${mk.unit}</span>${p!=null?` <span class="muted">${v>p?'↑':v<p?'↓':'→'} ${p}</span>`:''}</span></div>${rangeBar(mk,v)}<span class="muted" style="font-size:11px"><span style="color:${{ok:'var(--good)',opt:'var(--good)',room:'var(--gold)'}[st]||'var(--heat)'}">${OPT_LABEL[st]}</span>${BLOOD_OPTIMISE?` · target ${olo>0?olo+'–':'under '}${ohi}`:''} · normal ${lo>0?lo+'–':'under '}${hi} ${mk.unit}</span></div>`}).join('')}</div>`}).join('')}
+     return `<div class="stack" style="gap:6px"><div class="row between"><span>${mk.name}</span><span style="font-variant-numeric:tabular-nums">${v} <span class="muted">${mk.unit}</span>${p!=null?` <span class="muted">${v>p?'↑':v<p?'↓':'→'} ${p}</span>`:''}</span></div>${BLOOD_RANGES?rangeBar(mk,v)+`<span class="muted" style="font-size:11px"><span style="color:${{ok:'var(--good)',opt:'var(--good)',room:'var(--gold)'}[st]||'var(--heat)'}">${OPT_LABEL[st]}</span>${BLOOD_OPTIMISE?` · target ${olo>0?olo+'–':'under '}${ohi}`:''} · normal ${lo>0?lo+'–':'under '}${hi} ${mk.unit}</span>`:''}</div>`}).join('')}</div>`}).join('')}
   </section>
 `;
   return out+bloodDisclaimer();
 }
-// Shown under every blood results view. Plain wording on purpose; update it once the rules check is done.
-// "Book a GP visit" is a placeholder until a partner GP is signed (SOON.gpbook hides it in the App Store build).
+// Shown under every blood results view. Wording from the rules check (23 Dec 2026). Keep it plain; don't soften it.
 function bloodDisclaimer(){
-  return `<section class="card"><h2>Talk to your doctor</h2><p class="muted" style="font-size:13px">Results here are general information, not medical advice or a diagnosis. Always go over your results with a GP before you change your diet, training, medication or supplements. If you feel unwell, see a doctor.</p>
-   ${SOON.gpbook?soon('<button class="btn ghost small">Book a GP visit</button>'):'<button class="btn ghost small" data-act="gpbook">Book a GP visit</button>'}</section>`;}
+  return `<section class="card"><h2>Go over these with a doctor</h2><p style="font-size:14px">Book with your own GP or one near the club, and take your lab report with you.</p>
+   <p class="muted" style="font-size:13px">These are your lab results, not medical advice or a diagnosis. A result outside the range doesn't always mean something is wrong, and one inside it doesn't rule everything out. Go over your results with a GP before you change your training, diet, medication or supplements. If you feel unwell, see a doctor. In an emergency, call 000.</p>
+   <a class="btn ghost small" style="justify-self:start" href="${GP_FINDER}" target="_blank" rel="noopener">Book a GP visit</a></section>`;}
 function orderSheet(){
   let panel=PANELS[0];
   openSheet(`<h1 style="font-size:22px">Order a blood test</h1><p class="muted" style="font-size:13px">Pick a panel. Our testing partner ${CLEARLABS.name} issues the pathology form, you go to any collection centre, and a GP reviews every result before it comes back to you.</p>
@@ -1025,29 +1033,28 @@ function orderSheet(){
    <p class="muted" style="font-size:12px">You pay ${CLEARLABS.name} securely on the next screen. Results are reviewed by a GP. This is not medical advice: talk to your doctor about your results.</p>`,
   s=>{s.querySelectorAll('[data-pn]').forEach(b=>b.onclick=()=>{panel=PANELS.find(p=>p.id===b.dataset.pn);s.querySelectorAll('[data-pn]').forEach(x=>{x.querySelector('[data-tick]').textContent=x===b?'●':'○';});});
    s.querySelector('#bsend').onclick=async()=>{const n=s.querySelector('#bn').value.trim(),d=s.querySelector('#bd').value;if(!n||!d){toast('Add your name and date of birth');return;}
-    try{if(await clearlabsOrder(panel,n,d)){track('InitiateCheckout',{item:'bloods_'+panel.id,partner:'clearlabs'});closeSheet();return;}}catch(e){toast('Could not start the order. Please try again');return;}
-    const body=`Hi ${CLINIC.name},\n\nI'm a Beachouse Health Club member and would like a pathology request for the following blood tests:\n\n${panel.ids.map(id=>'- '+MARKERS.find(m=>m.id===id).name).join('\n')}\n\nName: ${n}\nDate of birth: ${d}\n\nPlease let me know if I need to book a consult.\n\nThanks,\n${n}`;
-    location.href='mailto:'+CLINIC.email+'?subject='+encodeURIComponent('Blood test request - Beachouse member')+'&body='+encodeURIComponent(body);toast('Opening email');};});
+    try{if(await clearlabsOrder(panel,n,d)){closeSheet();return;}}catch(e){toast('Could not start the order. Please try again');return;}
+    toast('Online ordering is coming soon');};});
 }
 function addBloodSheet(){
   const inp='style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--fg);font:inherit;width:100%;min-width:0;text-align:center"';
   openSheet(`<h1 style="font-size:22px">Add blood test results</h1><p class="muted" style="font-size:13px">Upload your lab report and we\u2019ll fill in the numbers, or type them in. Leave any you didn't test blank.</p>${uploadRow('blood')}
    <label class="stack"><span class="tag">Test date</span><input id="btd" type="date" value="${dayISO(0)}" ${inp}></label>
-   <div class="stack"><span class="tag">Ranges for</span><div class="chips">${[['m','Male'],['f','Female']].map(([k,l])=>`<button class="chip" data-sx="${k}" aria-pressed="${(S.sex||'m')===k}">${l}</button>`).join('')}</div></div>
+   <div class="stack"${BLOOD_RANGES?'':' hidden'}><span class="tag">Ranges for</span><div class="chips">${[['m','Male'],['f','Female']].map(([k,l])=>`<button class="chip" data-sx="${k}" aria-pressed="${(S.sex||'m')===k}">${l}</button>`).join('')}</div></div>
    ${MARKERS.map(mk=>`<div class="set" style="grid-template-columns:1fr 110px"><label for="mk_${mk.id}" style="font-size:14px">${mk.name} <span class="muted" style="font-size:11px">${mk.unit}</span></label><input id="mk_${mk.id}" inputmode="decimal" ${inp}></div>`).join('')}
    <button class="btn block" id="bsave">Save results</button>`,
   s=>{wireUpload(s,'blood','mk_');s.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>{S.sex=b.dataset.sx;s.querySelectorAll('[data-sx]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
    s.querySelector('#bsave').onclick=()=>{const v={};MARKERS.forEach(mk=>{const x=parseFloat(s.querySelector('#mk_'+mk.id).value);if(!isNaN(x))v[mk.id]=x;});if(!Object.keys(v).length){toast('Add at least one result');return;}
-    S.bloods=(S.bloods||[]).concat([{date:s.querySelector('#btd').value||dayISO(0),v}]);save();closeSheet();tab='medical';render();toast('Results saved. Next test in 3 months');};});
+    S.bloods=(S.bloods||[]).concat([{date:s.querySelector('#btd').value||dayISO(0),v}]);save();closeSheet();tab='medical';render();toast('Results saved');};});
 }
 
 
 // ---------- DEXA body composition ----------
-// DEXA is the most accurate common way to measure body fat, muscle and bone. Partner clinic to be confirmed.
+// DEXA measures body fat and muscle, including how muscle is spread across your body. Partner clinic to be confirmed.
 const DEXA_FIELDS=[{id:'bf',name:'Body fat',unit:'%'},{id:'lean',name:'Lean mass',unit:'kg'},{id:'fat',name:'Fat mass',unit:'kg'},{id:'vat',name:'Visceral fat',unit:'g'},{id:'bone',name:'Bone density (T-score)',unit:''},{id:'la',name:'Left arm lean',unit:'kg'},{id:'ra',name:'Right arm lean',unit:'kg'},{id:'ll',name:'Left leg lean',unit:'kg'},{id:'rl',name:'Right leg lean',unit:'kg'},{id:'tr',name:'Trunk lean',unit:'kg'}];
 function viewDexa(){const sc=(S.dexa||[]).slice().sort((a,b)=>a.date<b.date?-1:1);const last=sc[sc.length-1],prev=sc[sc.length-2];
-  let due=null;if(last){const d=new Date(last.date+'T00:00');d.setMonth(d.getMonth()+3);due=localISO(d);}
-  return `<section class="card"><h2>Body composition (DEXA)${ib('DEXA is the most accurate everyday scan for body fat, muscle and bone. Scan every 3 months to see what your training is changing.')}</h2>
+  let due=null;if(last&&HEALTH_REMINDERS){const d=new Date(last.date+'T00:00');d.setMonth(d.getMonth()+3);due=localISO(d);}
+  return `<section class="card"><h2>Body composition (DEXA)${ib('A DEXA scan measures your body fat and muscle, including how muscle is spread across your arms, legs and trunk.')}</h2>
    <div class="row" style="flex-wrap:wrap">${SOON.dexabook?soon('<button class="btn small" data-act="dexainfo">Book a DEXA scan</button>'):'<button class="btn small" data-act="dexainfo">Book a DEXA scan</button>'}<button class="btn ghost small" data-act="adddexa">Add my scan</button></div>
    ${due?`<p class="muted" style="font-size:13px">Next scan due: <b style="color:var(--fg)">${fmtDate(due)}</b></p>`:''}
    ${last?`<div class="stats" style="grid-template-columns:repeat(3,1fr)">${['bf','lean','fat'].map(k=>{const f=DEXA_FIELDS.find(x=>x.id===k);const v=last.v[k];const p=prev&&prev.v[k];return v!=null?`<div class="stat"><b>${v}${f.unit==='%'?'%':''}</b><span>${f.name}${f.unit&&f.unit!=='%'?' '+f.unit:''}${p!=null?` · ${v>p?'↑':v<p?'↓':'→'}${Math.abs(Math.round((v-p)*10)/10)}`:''}</span></div>`:''}).join('')}</div>
@@ -1056,10 +1063,10 @@ function viewDexa(){const sc=(S.dexa||[]).slice().sort((a,b)=>a.date<b.date?-1:1
 function addDexaSheet(){const inp='style="background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:10px;color:var(--fg);font:inherit;width:100%;min-width:0;text-align:center"';
   openSheet(`<h1 style="font-size:22px">Add DEXA results</h1><p class="muted" style="font-size:13px">Upload your scan report and we\u2019ll fill in the numbers, or type them in.</p>${uploadRow('dexa')}
    <label class="stack"><span class="tag">Scan date</span><input id="dxd" type="date" value="${dayISO(0)}" ${inp}></label>
-   ${DEXA_FIELDS.map(f=>`<div class="set" style="grid-template-columns:1fr 110px"><label for="dx_${f.id}" style="font-size:14px">${f.name} <span class="muted" style="font-size:11px">${f.unit}</span></label><input id="dx_${f.id}" inputmode="decimal" ${inp}></div>`).join('')}
+   ${DEXA_FIELDS.filter(f=>DEXA_HEALTH||f.id!=='bone').map(f=>`<div class="set" style="grid-template-columns:1fr 110px"><label for="dx_${f.id}" style="font-size:14px">${f.name} <span class="muted" style="font-size:11px">${f.unit}</span></label><input id="dx_${f.id}" inputmode="decimal" ${inp}></div>`).join('')}
    <button class="btn block" id="dxs">Save scan</button>`,
   s=>{wireUpload(s,'dexa','dx_');s.querySelector('#dxs').onclick=()=>{const v={};DEXA_FIELDS.forEach(f=>{const x=parseFloat(s.querySelector('#dx_'+f.id).value);if(!isNaN(x))v[f.id]=x;});if(!Object.keys(v).length){toast('Add at least one result');return;}
-    S.dexa=(S.dexa||[]).concat([{date:s.querySelector('#dxd').value||dayISO(0),v}]);S.dexaDone=[];save();closeSheet();tab='medical';render();toast(dexaSuggestions().length?'Scan saved. We have suggestions for your plan':'Scan saved. Next one in 3 months');};});}
+    S.dexa=(S.dexa||[]).concat([{date:s.querySelector('#dxd').value||dayISO(0),v}]);S.dexaDone=[];save();closeSheet();tab='medical';render();toast(dexaSuggestions().length?'Scan saved. We have suggestions for your plan':'Scan saved');};});}
 
 
 // ---------- Training suggestions from results ----------
@@ -1156,7 +1163,7 @@ function dexaSuggestions(){const sc=(S.dexa||[]).slice().sort((a,b)=>a.date<b.da
     if(share<0.7)out.push({id:'lower',title:'Build your lower body',why:'Your legs carry less of your muscle than typical for your upper body.',add:['leg-press','hack-squat'],note:'Adds leg press and hack squat to your sessions.'});
     else if(share>0.8)out.push({id:'upper',title:'Build your upper body',why:'Your upper body carries less of your muscle than typical for your legs.',add:['chest-press','lat-pull'],note:'Adds chest press and lat pulldown to your sessions.'});}
   const bfHigh=v.bf!=null&&v.bf>(S.sex==='f'?32:25), vatHigh=v.vat!=null&&v.vat>1000;
-  if(bfHigh||vatHigh)out.push({id:'cardio',title:'Add a cardio finisher',why:vatHigh?'Visceral (deep belly) fat is above the typical range.':'Body fat is above the typical range.',add:['rower'],note:'A 10-minute rower finisher at the end of each session.'});
+  if(DEXA_HEALTH&&(bfHigh||vatHigh))out.push({id:'cardio',title:'Add a cardio finisher',why:vatHigh?'Visceral (deep belly) fat is above the typical range.':'Body fat is above the typical range.',add:['rower'],note:'A 10-minute rower finisher at the end of each session.'});
   return out.filter(x=>!(S.dexaDone||[]).includes(x.id));}
 function planAdds(){return S.planAdds||[];}
 function dexaSuggestCard(){const sg=dexaSuggestions();const added=planAdds();
@@ -1174,7 +1181,7 @@ function applyDexa(ids){const sg=dexaSuggestions().filter(x=>ids.includes(x.id))
 // Rest between sets by goal: strength 2.5 min, build muscle 75 s, fit and lean 45 s; big lower-body lifts get 30 s extra.
 const REST={strength:150,build:75,fit:45};
 const BIG=['leg-press','hack-squat','smith'];
-function restFor(id){const m=M(id);if(m.cardio)return 0;return (tset().rest||REST[S.goal||'build']||75)+(BIG.includes(id)?30:0)+Math.max(0,...condActive().map(k=>CONDITIONS[k].rest||0));}
+function restFor(id){const m=M(id);if(m.cardio)return 0;return (tset().rest||REST[S.goal||'build']||75)+(BIG.includes(id)?30:0)+(CONDITIONS_ON?Math.max(0,...condActive().map(k=>CONDITIONS[k].rest||0)):0);}
 let restT=null,restLeft=0;
 function fmtS(x){x=Math.max(0,Math.round(x));return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');}
 function beep(){try{const c=new (window.AudioContext||window.webkitAudioContext)();const o=c.createOscillator();const g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(c.currentTime+.35);}catch(e){}try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}}
@@ -1671,7 +1678,7 @@ function insights(){const out=[];const today=dayISO(0);const det=recoveryDetail(
   // Recovery visit helped
   const recentBoost=S.rec.filter(r=>daysAgo(r.date)<=1&&boostOf(r)>0);
   if(recentBoost.length&&S.logs.some(l=>daysAgo(l.date)<=2&&!M(l.m).cardio))add('good','Recovery is working',`Your ${recentBoost.map(r=>ritual(r).name.toLowerCase()).join(' and ')} sped up recovery by about ${Math.round(Math.min(BOOST_CAP,recentBoost.reduce((a,r)=>a+boostOf(r),0))*100)}%.`,RECOVERY_INFO);
-  if(S.glucoseFocus&&new Date().getHours()>=12&&new Date().getHours()<21)add('good','Walk after meals','A 10-minute walk after lunch or dinner lowers the blood sugar spike.','From your glucose monitor results.');
+  if(GLUCOSE_ON&&S.glucoseFocus&&new Date().getHours()>=12&&new Date().getHours()<21)add('good','Walk after meals','A 10-minute walk after lunch or dinner lowers the blood sugar spike.','From your glucose monitor results.');
   // Food done
   const ft=foodTargets(),fd=foodToday();if(fd.p>=ft.palms&&fd.p>0)add('good','Protein target hit','That helps your muscles repair from today’s training.','Your protein target is based on your body weight and goal.');
   return out;}
@@ -1700,7 +1707,7 @@ function viewFood(){const ft=foodTargets();const d=Object.assign({p:0,v:0,f:0,w:
    ${row('w','Water',d.w,ft.water,' L','var(--cold)')}
    ${ft.heat?`<p class="note">+${(ft.heat*.5).toFixed(1)} L water added for your heat session${ft.heat>1?'s':''} today.</p>`:''}</section>
   <section class="card"><h2>Your plate</h2><div class="stack" style="font-size:14px"><span>½ veg and salad</span><span>¼ protein: meat, fish, eggs, tofu or legumes</span><span>¼ smart carbs: rice, potato, oats, wholegrain bread</span><span class="muted" style="font-size:13px">${sessionDoneToday()?'Training day: add a carb serve and have protein within a couple of hours of your session.':'Rest day: keep protein up, carbs a little lower.'}</span></div></section>
-  ${S.glucoseFocus?`<section class="card" style="border-color:var(--good)"><div class="row between"><h2>Steadier blood sugar</h2><span class="ai">From your glucose monitor</span></div><div class="stack" style="font-size:14px"><span>Eat protein and veg first, carbs last</span><span>Swap white bread, rice and sugary drinks for wholegrains and water</span><span>Walk for 10 minutes after main meals</span><span class="muted" style="font-size:13px">Training with weights also improves blood sugar control for up to 48 hours.</span></div></section>`:''}
+  ${GLUCOSE_ON&&S.glucoseFocus?`<section class="card" style="border-color:var(--good)"><div class="row between"><h2>Steadier blood sugar</h2><span class="ai">From your glucose monitor</span></div><div class="stack" style="font-size:14px"><span>Eat protein and veg first, carbs last</span><span>Swap white bread, rice and sugary drinks for wholegrains and water</span><span>Walk for 10 minutes after main meals</span><span class="muted" style="font-size:13px">Training with weights also improves blood sugar control for up to 48 hours.</span></div></section>`:''}
   ${focus.length?`<section class="card" style="border-color:var(--good)"><div class="row between"><h2>Focus foods from your results</h2><span class="ai">Applied</span></div>${focus.map(k=>`<div class="stack" style="gap:2px"><b>${FOOD_FOCUS[k].t}</b><span class="muted" style="font-size:13px">${FOOD_FOCUS[k].f}</span></div>`).join('')}</section>`:''}`;}
 
 // ================= Health conditions (general exercise guidance, member approves each change) =================
@@ -1708,7 +1715,7 @@ function viewFood(){const ft=foodTargets();const d=Object.assign({p:0,v:0,f:0,w:
 const CONDITIONS={
  bp:{name:'High blood pressure',changes:['Rest between sets goes up by 30 seconds','Reminder to breathe out on every lift (no breath-holding)','Ice baths paused until your doctor says they’re OK'],rest:30,noCold:true,
    why:'Breath-holding under heavy load and sudden cold both spike blood pressure. Regular strength training and sauna use are linked with lower blood pressure.'},
- heart:{name:'Heart condition',changes:['Rest between sets goes up by 30 seconds','Sauna and ice bath goals paused until your doctor clears you','Sessions capped at “about right” effort'],rest:30,noCold:true,noHeat:true,capEffort:true,
+ heart:{name:'Heart condition',changes:['Rest between sets goes up by 30 seconds','Sauna and ice bath goals paused until your doctor clears you'],rest:30,noCold:true,noHeat:true,
    why:'Heat and cold put extra load on the heart. Get medical clearance before using them or training hard.'},
  t2d:{name:'Type 2 diabetes',changes:['Reminder to carry fast carbs and check glucose before training','Water target up by 0.5 L','Shorter sauna sessions (10 min)'],water:.5,
    why:'Strength training improves blood sugar control. Heat and long sessions can drop glucose and dehydrate you.'},
@@ -1724,8 +1731,13 @@ const CONDITIONS={
    why:'Staying active helps back pain, but heavy spinal loading can aggravate it.'}
 };
 function condActive(){return (S.conditions||[]).filter(k=>CONDITIONS[k]);}
-function condFlag(f){return condActive().some(k=>CONDITIONS[k][f]);}
-function conditionsCard(){const act=condActive();const pend=(S.condPending||[]).filter(k=>CONDITIONS[k]&&!act.includes(k));
+// With CONDITIONS_ON off, only the pauses stay for members who already picked a condition (heat and cold goals, swapped
+// machines), so nothing is silently switched back on. Other changes (longer rest, held weights, water) stop.
+function condFlag(f){if(!CONDITIONS_ON&&!['noHeat','noCold'].includes(f))return false;return condActive().some(k=>CONDITIONS[k][f]);}
+const HEALTH_CHECK_LINE='If you have a health condition or you\u2019re pregnant, check with your doctor before training or using the sauna or ice bath.';
+function conditionsCard(){const act=condActive();
+  if(!CONDITIONS_ON)return `<section class="card"><h2>Health conditions</h2><p style="font-size:14px">${HEALTH_CHECK_LINE}</p>
+   ${act.length?`<p class="muted" style="font-size:13px">You added ${act.map(k=>CONDITIONS[k].name).join(', ')} earlier, so heat and cold goals and some machines stay paused. Remove one to bring them back.</p>${act.map(k=>`<div class="row between"><span>${CONDITIONS[k].name}</span><button class="muted" style="font-size:12px;text-decoration:underline" data-condrm="${k}">Remove</button></div>`).join('')}`:''}</section>`;const pend=(S.condPending||[]).filter(k=>CONDITIONS[k]&&!act.includes(k));
   return `<section class="card"><div class="row between"><h2>Health conditions${ib('Pick any condition you have and the app suggests changes to your training and recovery. Nothing changes until you approve it. General guidance from exercise physiology bodies, not medical advice: check with your doctor.')}</h2>${act.length?`<span class="pill pr">${act.length} active</span>`:''}</div>
    <select id="condsel" aria-label="Add a condition" class="sel"><option value="">Add a condition…</option>${Object.entries(CONDITIONS).filter(([k])=>!act.includes(k)&&!pend.includes(k)).map(([k,c])=>`<option value="${k}">${c.name}</option>`).join('')}</select>
    ${pend.map(k=>{const c=CONDITIONS[k];return `<div class="card" style="border-color:rgba(200,179,138,.45);gap:8px"><div class="row between"><b>${c.name}</b><button class="muted" style="font-size:12px;text-decoration:underline" data-condx="${k}">Cancel</button></div><span class="tag" style="color:var(--muted)">Suggested changes</span><ul class="ticks">${c.changes.map(x=>`<li>${x}</li>`).join('')}</ul><p class="muted" style="font-size:12px">${c.why}</p><button class="btn gold small" data-condok="${k}">Approve changes</button></div>`}).join('')}
@@ -1733,16 +1745,16 @@ function conditionsCard(){const act=condActive();const pend=(S.condPending||[]).
    </section>`;}
 function connectedCard(){const n=(S.bloods||[]).length,d=(S.dexa||[]).length,sg=testSuggestions();
   const row=(t,m,on,lab)=>`<div class="item"><span><b>${t}</b><br><span class="meta">${m}</span></span><span class="${on?'pill pr':'muted'}">${lab}</span></div>`;
-  return `<section class="card"><h2>Connected to your health${ib(BLOOD_TRAINING?'Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.':'DEXA scans, conditions and tests feed into your training, recovery and food targets, and nothing changes until you approve it. Blood results are shown for you to go over with your GP.')}</h2>
+  return `<section class="card"><h2>Connected to your health${ib(BLOOD_TRAINING?'Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.':'DEXA scans and tests can suggest changes to your training and food, and nothing changes until you approve it. Blood results are shown for you to go over with your GP.')}</h2>
    <div class="list">
     ${row('Blood tests',BLOOD_TRAINING?(n?n+' test'+(n>1?'s':'')+' on file \u00b7 adjusts training, recovery and food':'Adjusts training, recovery and food'):(n?n+' test'+(n>1?'s':'')+' on file':'See your results in one place'),n,n?'Linked':'Not yet')}
     ${row('DEXA body composition',d?d+' scan'+(d>1?'s':'')+' on file \u00b7 evens out your training':'Evens out muscle by body part',d,d?'Linked':'Not yet')}
-    ${row('Conditions',condActive().length?condActive().map(k=>CONDITIONS[k].name).join(', '):'Adjusts exercise and recovery',condActive().length,condActive().length?'Applied':'Optional')}
+    ${CONDITIONS_ON?row('Conditions',condActive().length?condActive().map(k=>CONDITIONS[k].name).join(', '):'Adjusts exercise and recovery',condActive().length,condActive().length?'Applied':'Optional'):''}
     ${(SOON.wear?soon:(x=>x))(`<button class="item" style="width:100%" data-act="addwear"><span><b>Wearable</b><br><span class="meta">${wearToday()?'Today\u2019s numbers added':('Type in recovery, HRV and sleep'+(isStore()?'':' \u00b7 auto-sync coming soon'))}</span></span><span class="${wearToday()?'pill pr':'muted'}">${wearToday()?'Added':'+ Add'}</span></button>`)}
    </div>
    <span class="tag" style="color:var(--muted);margin-top:4px">Tests and services</span>
    ${SOON.services?'<p class="muted" style="font-size:13px">Add results you already have, or upload the report. Booking with our partners is coming soon.</p>':''}
-   <div class="list${SOON.services?' soonlist':''}">${SERVICES.map(sv=>{const t=lastT(sv.id);return `<button class="item" data-svc="${sv.id}"><span><b>${sv.name}</b><br><span class="meta">${t?testLine(sv.id,t)+' \u00b7 '+fmtDate(t.date)+trend(sv.id):esc(sv.links)}</span></span><span class="chev">\u203a</span></button>`}).join('')}</div>
+   <div class="list${SOON.services?' soonlist':''}">${servicesShown().map(sv=>{const t=lastT(sv.id);return `<button class="item" data-svc="${sv.id}"><span><b>${sv.name}</b><br><span class="meta">${t?testLine(sv.id,t)+' \u00b7 '+fmtDate(t.date)+trend(sv.id):esc(sv.links)}</span></span><span class="chev">\u203a</span></button>`}).join('')}</div>
    ${sg.length&&!SOON.services?`<div class="card" style="border-color:rgba(200,162,122,.5)"><div class="row between"><h2>Suggested from your tests</h2><span class="ai">Ready to apply</span></div>${sg.map(x=>`<div class="stack" style="gap:4px"><div class="row between"><b>${esc(x.title)}</b><button class="btn ghost small" data-tsok="${x.id}">Approve</button></div><span class="muted" style="font-size:13px">${esc(x.why)} ${esc(x.note)}</span></div>`).join('')}${sg.length>1?'<button class="btn block" data-act="tsall">Approve all</button>':''}</div>`:''}
   </section>`;}
 
@@ -1766,8 +1778,10 @@ const SCIENCE=[
  {t:'Blood sugar',b:'Big swings in blood sugar can leave you tired and hungry. Eating protein and veg before carbs and walking after meals both flatten the spike.',a:'Glucose monitor results can add food tips and post-meal walks.',src:'Buffey 2022 (Sports Med); Shukla 2015 (Diabetes Care)'},
  {t:'Health conditions',b:'Exercise helps almost every long-term condition, but some need adjustments, like avoiding breath-holding with high blood pressure or skipping heat in pregnancy.',a:'Pick a condition, review the changes, and approve them. Always check with your doctor.',src:'Exercise & Sports Science Australia; ACSM'}
 ];
+// Science entries hidden while their feature is switched off.
+function scienceShown(){return SCIENCE.filter(x=>(CONDITIONS_ON||x.t!=='Health conditions')&&(GLUCOSE_ON||x.t!=='Blood sugar'));}
 function scienceSheet(open){openSheet(`<p class="tag">How Beachouse works</p><h1 style="font-size:32px">The <em>science</em></h1><p class="muted" style="font-size:13px">Everything the app calculates, in plain English, with the research behind it.</p>
-  <div class="sci">${SCIENCE.map((x,i)=>`<details${open===i?' open':''}><summary>${x.t}</summary><p>${x.b}</p><p><span class="tag">In the app</span><br>${x.a}</p><p class="muted" style="font-size:12px">Research: ${x.src}</p></details>`).join('')}</div>
+  <div class="sci">${scienceShown().map((x,i)=>`<details${open===i?' open':''}><summary>${x.t}</summary><p>${x.b}</p><p><span class="tag">In the app</span><br>${x.a}</p><p class="muted" style="font-size:12px">Research: ${x.src}</p></details>`).join('')}</div>
   <p class="note">General information, not medical advice.</p>`);}
 
 // ---------- Contrast protocol: easy numbers to remember (the bathhouse is phone-free) ----------
@@ -1816,11 +1830,13 @@ function recoverProgress(){const W=weeksBack(6);const tot=W.map(w=>S.rec.filter(
 // ================= Extra health services: results feed back into training, recovery and food =================
 const VO2_NORMS={m:[[29,[38,42,46,52]],[39,[36,40,44,50]],[49,[34,38,42,48]],[59,[31,35,39,45]],[200,[28,32,36,42]]],f:[[29,[31,35,39,45]],[39,[29,33,37,43]],[49,[27,31,35,41]],[59,[24,28,32,38]],[200,[21,25,29,35]]]};
 function vo2Rating(v,age,sex){const row=(VO2_NORMS[sex==='f'?'f':'m']).find(r=>age<=r[0])[1];const L=['Needs work','Fair','Good','Excellent','Superior'];let i=0;while(i<4&&v>=row[i])i++;return {l:L[i],i};}
+// The services shown in the app (GLUCOSE_ON hides the glucose monitor; saved results are kept).
+function servicesShown(){return SERVICES.filter(sv=>GLUCOSE_ON||sv.id!=='cgm');}
 const SERVICES=[
- {id:'vo2',name:'VO2 max test',what:'Your aerobic fitness: how much oxygen your body uses at full effort. One of the strongest predictors of long-term health.',
+ {id:'vo2',name:'VO2 max test',what:'Your aerobic fitness: how much oxygen your body uses at full effort.',
   fields:[['v','VO2 max','ml/kg/min'],['age','Your age','years']],links:'Adds cardio finishers to your sessions to keep your VO2 max high when fitness is one of your goals.'},
- {id:'rmr',name:'Resting metabolism test',what:'How many calories your body burns at rest, measured from your breath. Takes the guesswork out of calorie targets.',
-  fields:[['v','Resting metabolic rate','kcal/day']],links:'Adds a daily calorie guide to your food targets, matched to your goal.'},
+ {id:'rmr',name:'Resting metabolism test',what:'How many calories your body burns at rest, measured from your breath. The app turns it into a rough daily calorie guide. If you\u2019re pregnant or managing a health condition, ask a dietitian or doctor for your target instead.',
+  fields:[['v','Resting metabolic rate','kcal/day']],links:'Adds a rough daily calorie guide to your food targets, matched to your goal.'},
  {id:'cgm',name:'Glucose monitor',what:'A 2-week sensor on your arm that tracks blood sugar around the clock, so you see how food, sleep and training affect you.',
   fields:[['avg','Average glucose','mmol/L'],['tir','Time in range (3.9–7.8)','%']],links:'Adds glucose-friendly food tips and walks after meals if your levels run high.'},
  {id:'physio',name:'Physio',what:'Assessment and treatment for injuries and niggles, plus a plan to get you back to full training.',
@@ -1839,17 +1855,19 @@ function testLine(id,t){if(!t)return '';
   if(id==='diet')return `${t.protein?t.protein+' g protein':''}${t.protein&&t.kcal?' · ':''}${t.kcal?t.kcal+' kcal':''}`;return '';}
 function trend(id){const a=lastT(id),b=prevT(id);if(!a||!b)return '';const k=id==='cgm'?'tir':'v';if(a[k]==null||b[k]==null)return '';const d=Math.round((a[k]-b[k])*10)/10;return d?` <span style="color:${d>0?'var(--good)':'var(--heat)'}">${d>0?'↑':'↓'} ${Math.abs(d)} since last</span>`:'';}
 // Suggestions from these results, approved by the member (same flow as blood and DEXA).
+// Resting metabolism outside this range is almost always a typo, so it's rejected (it would set a very low calorie target).
+const RMR_MIN=800,RMR_MAX=4000;
 function testSuggestions(){const out=[];const done=S.testDone||{};
   const v=lastT('vo2');if(v){const r=vo2Rating(v.v,v.age||35,S.sex);if(r.i<=1||(S.goal||'build')==='fit')out.push({id:'vo2-'+v.date,title:r.i<=1?'Build your aerobic fitness':'Keep your VO2 max high',why:`Your VO2 max is ${r.l.toLowerCase()} for your age${(S.goal||'build')==='fit'?' and fitness is one of your goals':''}.`,note:'Adds a 10-minute rower finisher to your sessions. Fitness improves fastest with 2 to 3 cardio sessions a week.',apply:()=>{S.planAdds=[...new Set((S.planAdds||[]).concat('rower'))];}});}
-  const m=lastT('rmr');if(m){const kcal=Math.round(m.v*1.5*({fit:.85,build:1.1,strength:1.05}[S.goal||'build'])/50)*50;out.push({id:'rmr-'+m.date,title:`Calorie guide: about ${kcal} kcal a day`,why:`Resting burn ${m.v} kcal × 1.5 for an active day, adjusted for your goal (${GOALS[S.goal||'build'].label.toLowerCase()}).`,note:'Adds a calorie line to your food guide.',apply:()=>{S.kcal=kcal;}});}
-  const g=lastT('cgm');if(g&&(g.avg>6.5||g.tir<90))out.push({id:'cgm-'+g.date,title:'Steadier blood sugar',why:`${g.tir<90?'Only '+g.tir+'% of your time was in range':'Your average glucose ran a little high'}.`,note:'Adds food tips (protein and veg first, fewer refined carbs) and a 10-minute walk after main meals, which lowers the spike.',apply:()=>{S.glucoseFocus=true;}});
-  const p=lastT('physio');if(p){const pr=parsePhysio(p.rec);out.push({id:'physio-'+p.date,title:p.status==='avoid'?`Protect your ${AREA_L[p.area].toLowerCase()}`:`Back to full training: ${AREA_L[p.area].toLowerCase()}`,why:`Your physio says: ${STATUS_L[p.status].toLowerCase()}.`,note:(p.status==='avoid'?'Machines that load it are swapped out of your sessions.':'Machines for that area come back into your sessions.')+(pr.avoid.length?' Also swapped out from their notes: '+pr.avoid.map(id=>M(id).name).join(', ')+'.':'')+(pr.add.length?' Added from their notes: '+pr.add.map(id=>M(id).name).join(', ')+'.':''),apply:()=>{const inj=new Set(S.injuries||[]);p.status==='avoid'?inj.add(p.area):inj.delete(p.area);S.injuries=[...inj];S.physioAvoid=p.status==='avoid'?pr.avoid:[];S.planAdds=[...new Set((S.planAdds||[]).concat(pr.add))];}});}
+  const m=lastT('rmr');if(m&&m.v>=RMR_MIN&&m.v<=RMR_MAX){const kcal=Math.round(m.v*1.5*({fit:.85,build:1.1,strength:1.05}[S.goal||'build'])/50)*50;out.push({id:'rmr-'+m.date,title:`Calorie guide: about ${kcal} kcal a day`,why:`Resting burn ${m.v} kcal × 1.5 for an active day, adjusted for your goal (${GOALS[S.goal||'build'].label.toLowerCase()}).`,note:'Adds a rough calorie guide to your food guide. If you\u2019re pregnant or managing a health condition, ask a dietitian or doctor for your target.',apply:()=>{S.kcal=kcal;}});}
+  const g=GLUCOSE_ON&&lastT('cgm');if(g&&(g.avg>6.5||g.tir<90))out.push({id:'cgm-'+g.date,title:'Steadier blood sugar',why:`${g.tir<90?'Only '+g.tir+'% of your time was in range':'Your average glucose ran a little high'}.`,note:'Adds food tips (protein and veg first, fewer refined carbs) and a 10-minute walk after main meals, which lowers the spike.',apply:()=>{S.glucoseFocus=true;}});
+  const p=lastT('physio');if(p){const pr=parsePhysio(p.rec);out.push({id:'physio-'+p.date,title:p.status==='avoid'?`Protect your ${AREA_L[p.area].toLowerCase()}`:`Back to full training: ${AREA_L[p.area].toLowerCase()}`,why:`Your physio says: ${STATUS_L[p.status].toLowerCase()}.`,note:(p.status==='avoid'?'Machines that load it are swapped out of your sessions.':'Machines for that area come back into your sessions.')+(pr.avoid.length?' Also swapped out from their notes: '+pr.avoid.map(id=>M(id).name).join(', ')+'.':'')+(pr.add.length?' Added from their notes: '+pr.add.map(id=>M(id).name).join(', ')+'.':'')+(p.rec?' This is how we read your physio\u2019s notes. Check it matches before you approve.':''),apply:()=>{const inj=new Set(S.injuries||[]);p.status==='avoid'?inj.add(p.area):inj.delete(p.area);S.injuries=[...inj];S.physioAvoid=p.status==='avoid'?pr.avoid:[];S.planAdds=[...new Set((S.planAdds||[]).concat(pr.add))];}});}
   const d=lastT('diet');if(d&&(d.protein||d.kcal))out.push({id:'diet-'+d.date,title:'Use your dietitian’s targets',why:`${d.protein?d.protein+' g protein':''}${d.protein&&d.kcal?' and ':''}${d.kcal?d.kcal+' kcal':''} a day.`,note:'Replaces the app’s general food targets.',apply:()=>{if(d.protein)S.dietProtein=+d.protein;if(d.kcal)S.kcal=+d.kcal;}});
   return out.filter(x=>!done[x.id]);}
 function servicesCard(){const sg=testSuggestions();
   return `<section class="stack"><div class="row between"><h2>More tests and services${ib('Book through our local partners and add your results here. Each result can suggest changes to your training, recovery or food, and nothing changes until you approve it.')}</h2></div>
    ${sg.length&&!SOON.services?`<section class="card" style="border-color:rgba(200,179,138,.5)"><div class="row between"><h2>Suggested from your tests</h2><span class="ai">Ready to apply</span></div>${sg.map(x=>`<div class="stack" style="gap:4px"><div class="row between"><b>${esc(x.title)}</b><button class="btn ghost small" data-tsok="${x.id}">Approve</button></div><span class="muted" style="font-size:13px">${esc(x.why)} ${esc(x.note)}</span></div>`).join('')}${sg.length>1?'<button class="btn block" data-act="tsall">Approve all</button>':''}</section>`:''}
-   ${SOON.services?'<p class="muted" style="font-size:13px">Add results you already have, or upload the report. Booking with our partners is coming soon.</p>':''}<div class="list${SOON.services?' soonlist':''}">${SERVICES.map(sv=>{const t=lastT(sv.id);return `<button class="item" data-svc="${sv.id}"><span><b>${sv.name}</b><br><span class="meta">${t?testLine(sv.id,t)+' · '+fmtDate(t.date)+trend(sv.id):esc(sv.links)}</span></span><span class="chev">›</span></button>`}).join('')}</div></section>`;}
+   ${SOON.services?'<p class="muted" style="font-size:13px">Add results you already have, or upload the report. Booking with our partners is coming soon.</p>':''}<div class="list${SOON.services?' soonlist':''}">${servicesShown().map(sv=>{const t=lastT(sv.id);return `<button class="item" data-svc="${sv.id}"><span><b>${sv.name}</b><br><span class="meta">${t?testLine(sv.id,t)+' · '+fmtDate(t.date)+trend(sv.id):esc(sv.links)}</span></span><span class="chev">›</span></button>`}).join('')}</div></section>`;}
 function serviceSheet(id){const sv=SERVICES.find(x=>x.id===id);const hist=((S.tests||{})[id]||[]).slice().sort((a,b)=>a.date<b.date?1:-1);
   const inp='style="background:var(--bg);border:1px solid var(--line-2);border-radius:12px;padding:12px;color:var(--fg);font:inherit;width:100%;min-width:0"';
   openSheet(`<p class="tag">Health services</p><h1 style="font-size:30px">${sv.name}</h1><p style="font-size:14px">${sv.what}</p>
@@ -1861,11 +1879,12 @@ function serviceSheet(id){const sv=SERVICES.find(x=>x.id===id);const hist=((S.te
    ${hist.length?`<div class="stack"><h2>Your results</h2><div class="list">${hist.map(t=>`<div class="item"><span>${testLine(id,t)}</span><span class="meta">${fmtDate(t.date)}</span></div>`).join('')}</div></div>`:''}`,
   s=>{wireUpload(s,id,'sv_');
     s.querySelector('#svsave').onclick=()=>{const r={date:s.querySelector('#svd').value||dayISO(0)};for(const [k,,,opts,typ] of sv.fields){const v=s.querySelector('#sv_'+k).value.trim();if(typ==='text'){r[k]=v;continue;}if(!v){toast('Fill in every field');return;}r[k]=opts?v:parseFloat(v);if(!opts&&isNaN(r[k])){toast('Numbers only, please');return;}}
+      if(id==='rmr'&&(r.v<RMR_MIN||r.v>RMR_MAX)){toast('Check that number: resting burn is usually between 800 and 4,000 kcal a day');return;}
       S.tests=S.tests||{};(S.tests[id]=S.tests[id]||[]).push(r);save();closeSheet();render();toast(testSuggestions().length?'Saved. Check your suggestions to apply it':'Saved');};});}
 function applyTests(ids){const sg=testSuggestions().filter(x=>ids.includes(x.id));if(!sg.length)return;S.testDone=S.testDone||{};sg.forEach(x=>{x.apply();S.testDone[x.id]=true;});save();render();toast(sg.length>1?'All applied':'Applied');}
 
 // ---------- Coming soon: features waiting on partners or setup are shown greyed out ----------
-const SOON={wear:false,services:false,orderblood:true,dexabook:true,gpbook:true};
+const SOON={wear:false,services:false,orderblood:true,dexabook:true};
 function soon(html,label){if(isStore())return '';return `<div class="soon" aria-disabled="true" data-soon="${label||'Coming soon'}">${html}</div>`;}
 // ================= Member card: added once, staff reset only =================
 const STAFF_PIN='2026'; // change before launch; front-desk staff use it to reset a member's barcode
