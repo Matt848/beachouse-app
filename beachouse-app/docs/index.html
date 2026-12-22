@@ -2193,7 +2193,7 @@ function viewCrew(){return `<section class="stack"><h1>Crew</h1><p class="muted"
 // How: Apple's own in-app subscription, through the @capgo/native-purchases plugin (Apple requires this for app features).
 // Switch off: set TRAIN_PAYWALL=false and Train is free again for every member.
 // The product id below must match the subscription made in App Store Connect (Beachouse Health Club > Subscriptions).
-const TRAIN_PAYWALL=true;
+const TRAIN_PAYWALL=false;   // 22 Dec 2026: Matt chose to keep Train free for now. Set true to charge again.
 const TRAIN_SUB_ID='com.beachousebondi.app.train.monthly';
 const TRAIN_PRICE_FALLBACK='$10.00';                                 // shown until Apple sends the real local price
 const TERMS_URL='https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'; // Apple's standard terms of use
@@ -2395,7 +2395,7 @@ function infoPop(txt){const o=document.createElement('div');o.className='sheet';
 document.addEventListener('click',e=>{const b=e.target.closest('[data-info]');if(b){e.stopPropagation();e.preventDefault();infoPop(b.dataset.info);}},true);
 window.addEventListener('hashchange',()=>{const h=location.hash.replace('#','');if(VIEWS[h]&&h!==tab){tab=h;render();}});
 render();
-trainSubCheck();                 // ask Apple if this account already has the Train subscription
+if(TRAIN_PAYWALL)trainSubCheck(); // ask Apple if this account already has the Train subscription (only while Train is paid)
 importPickFromHash();
 if(deep&&M(deep)){history.replaceState(null,'',location.pathname);setTimeout(()=>machineSheet(deep),950);}
 loadEvents();
