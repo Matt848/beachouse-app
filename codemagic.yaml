@@ -51,7 +51,11 @@ workflows:
         script: xcode-project use-profiles
       - name: Build number
         script: |
-          cd ios/App && agvtool new-version -all $(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1))
+          # Next build number = one more than Apple's latest, or Codemagic's own build count if that's higher.
+          # (Apple can report an old number while the last upload is still processing, which made build 21 clash.)
+          N=$(($(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID") + 1))
+          if [ "${BUILD_NUMBER:-0}" -gt "$N" ]; then N=$BUILD_NUMBER; fi
+          cd ios/App && agvtool new-version -all $N
           sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $APP_VERSION;/g" App.xcodeproj/project.pbxproj
       - name: Build IPA
         script: |
