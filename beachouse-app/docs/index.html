@@ -462,7 +462,12 @@ const ICONS={
  join:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>',
  scan:'<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>'
 };
-const TABS=[['home','Today'],['train','Train'],['bath','38°'],['medical','Health'],['club','Club']];
+// TRAINING (23 Dec 2026): Matt is building training as its own app, so it's switched off here.
+// The full training code is saved on the GitHub branch training-source (see /mnt/project-files/training-app-handover).
+// Off means: no Train tab, no sessions, plans, routines, progress, muscle recovery picture or training suggestions.
+// Members' saved training data stays on their phone and account; nothing is deleted.
+const TRAINING_ON=false;
+const TABS=[['home','Today'],['train','Train'],['bath','38°'],['medical','Health'],['club','Club']].filter(t=>TRAINING_ON||t[0]!=='train');
 
 // Starter machine list — Beachouse will name its own machines (e.g. "Leg Press 1") once Marc sends the list.
 const MACHINES=[
@@ -1221,7 +1226,7 @@ function viewBath(){
   return `<section class="stack"><p class="tag">38° The Bathhouse</p><h1>Book and <em>recover</em></h1><p class="muted">Sauna, ice bath, the 38° mineral bath and massage, downstairs from the gym.</p></section>
   <button class="btn gold block" data-act="book">Book a session at 38°</button>
   ${protocolCard()}
-  <section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}</section>
+  ${TRAINING_ON?`<section class="card"><div class="row between"><h2>Muscle recovery${ib(RECOVERY_INFO)}</h2><span class="muted" style="font-size:12px">38° speeds this up</span></div>${bodyMap(recovery())}</section>`:''}
   ${massageCard()}
   ${eventsCard()}`;
 }
@@ -1276,7 +1281,7 @@ function busyChart(day,h=90){const pts=busyCurve(day);const now=new Date();const
  <div class="legend" style="justify-content:flex-start"><span><i style="background:var(--good)"></i>Quiet</span><span><i style="background:var(--gold)"></i>Steady</span><span><i style="background:var(--fg)"></i>Peak</span></div>`;}
 let busyDay=new Date().getDay();
 function equipCard(){const room=r=>{const ms=MACHINES.filter(m=>(m.room||1)===r);const g={};ms.forEach(m=>{(g[m.zone]=g[m.zone]||[]).push(m)});return Object.entries(g).map(([z,l])=>`<p style="font-size:13px"><b>${z}:</b> <span class="muted">${l.map(m=>m.name+(m.brand?' ('+m.brand+')':'')).join(', ')}</span></p>`).join('');};
- return `<section class="card"><h2>Equipment${ib('Tap Train, then Machines, to open any of these and log your sets.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
+ return `<section class="card"><h2>Equipment${ib(TRAINING_ON?'Tap Train, then Machines, to open any of these and log your sets.':'The machines and equipment on the gym floor.')}</h2><details><summary class="tag" style="cursor:pointer">Room 1</summary><div class="stack" style="gap:6px;margin-top:8px">${room(1)}</div></details><details><summary class="tag" style="cursor:pointer">Room 2</summary><div class="stack" style="gap:6px;margin-top:8px">${room(2)}<p style="font-size:13px"><b>Also:</b> <span class="muted">${EXTRAS.join(', ')}</span></p></div></details></section>`;}
 function viewClub(){
   const seg=`<div class="seg" style="grid-template-columns:repeat(3,1fr)" role="group" aria-label="Club"><button data-cv="perks" aria-pressed="${clubView==='perks'}">Perks</button><button data-cv="info" aria-pressed="${clubView==='info'}">Info</button><button data-cv="join" aria-pressed="${clubView==='join'}">Memberships</button></div>`;
   if(clubView==='perks')return perksPage(seg);   // Perks tab: see MEMBER PERKS above
@@ -1317,7 +1322,7 @@ function suspendSheet(){
 
 let healthView='results';
 function viewMedical(){const seg=`<div class="seg" role="group" aria-label="Health view"><button data-hv="results" aria-pressed="${healthView==='results'}">Results</button><button data-hv="food" aria-pressed="${healthView==='food'}">Food</button></div>`;
-  return `<section class="stack"><h1>Health</h1><p class="muted">Results, scans and food, private to you.</p></section>${seg}${healthView==='food'?viewFood():pendingCard()+connectedCard()+conditionsCard()+tipsCard()+viewDexa()+dexaSuggestCard()+viewHealth()}`;}
+  return `<section class="stack"><h1>Health</h1><p class="muted">Results, scans and food, private to you.</p></section>${seg}${healthView==='food'?viewFood():(TRAINING_ON?pendingCard():'')+connectedCard()+conditionsCard()+tipsCard()+viewDexa()+(TRAINING_ON?dexaSuggestCard():'')+viewHealth()}`;}
 
 // ---------- ideas borrowed from leading club and training apps ----------
 function greet(){const h=new Date().getHours();return h<12?'Good morning':h<18?'Good afternoon':'Good evening';}
@@ -1638,7 +1643,9 @@ function therapistSheet(){const w=workedRecently(4);const list=Object.keys(MUSCL
 
 // ================= Massage =================
 
-function massageCard(){const w=workedRecently(4);const top=Object.keys(MUSCLES).filter(k=>w[k].sets>=4).sort((a,b)=>w[b].sets-w[a].sets).slice(0,3).map(k=>MUSCLES[k].toLowerCase());
+function massageCard(){
+  if(!TRAINING_ON)return `<section class="card"><h2>Massage</h2><p style="font-size:14px">Book a massage at 38° downstairs.</p><button class="btn gold small" data-act="bookmassage">Book a massage</button></section>`;
+  const w=workedRecently(4);const top=Object.keys(MUSCLES).filter(k=>w[k].sets>=4).sort((a,b)=>w[b].sets-w[a].sets).slice(0,3).map(k=>MUSCLES[k].toLowerCase());
   return `<section class="card"><div class="row between"><h2>Massage${ib('Massage was the most effective recovery method for muscle soreness and tiredness in a 2018 review of 99 studies (Dupuy et al.). In the app, a massage logged within 2 days of training speeds up those muscles’ recovery by about 10%.')}</h2><span class="pill">+10% recovery</span></div>
    <p style="font-size:14px">${top.length?`You've worked your ${top.join(', ')} hardest this week. A Deep Tension massage would target them.`:'Book a massage at 38° downstairs. Show your therapist where you’ve been training.'}</p>
    <div class="row"><button class="btn gold small" style="flex:1" data-act="bookmassage">Book a massage</button><button class="btn ghost small" style="flex:1" data-act="therapist">Show my therapist</button></div></section>`;}
@@ -1700,7 +1707,7 @@ function viewFood(){const ft=foodTargets();const d=Object.assign({p:0,v:0,f:0,w:
    ${row('f','Fruit (pieces)',d.f,ft.fruit,'','var(--gold)')}
    ${row('w','Water',d.w,ft.water,' L','var(--cold)')}
    ${ft.heat?`<p class="note">+${(ft.heat*.5).toFixed(1)} L water added for your heat session${ft.heat>1?'s':''} today.</p>`:''}</section>
-  <section class="card"><h2>Your plate</h2><div class="stack" style="font-size:14px"><span>½ veg and salad</span><span>¼ protein: meat, fish, eggs, tofu or legumes</span><span>¼ smart carbs: rice, potato, oats, wholegrain bread</span><span class="muted" style="font-size:13px">${sessionDoneToday()?'Training day: add a carb serve and have protein within a couple of hours of your session.':'Rest day: keep protein up, carbs a little lower.'}</span></div></section>
+  <section class="card"><h2>Your plate</h2><div class="stack" style="font-size:14px"><span>½ veg and salad</span><span>¼ protein: meat, fish, eggs, tofu or legumes</span><span>¼ smart carbs: rice, potato, oats, wholegrain bread</span><span class="muted" style="font-size:13px">${!TRAINING_ON?'On days you train, add a carb serve and have protein within a couple of hours of your session.':sessionDoneToday()?'Training day: add a carb serve and have protein within a couple of hours of your session.':'Rest day: keep protein up, carbs a little lower.'}</span></div></section>
   ${GLUCOSE_ON&&S.glucoseFocus?`<section class="card" style="border-color:var(--good)"><div class="row between"><h2>Steadier blood sugar</h2><span class="ai">From your glucose monitor</span></div><div class="stack" style="font-size:14px"><span>Eat protein and veg first, carbs last</span><span>Swap white bread, rice and sugary drinks for wholegrains and water</span><span>Walk for 10 minutes after main meals</span><span class="muted" style="font-size:13px">Training with weights also improves blood sugar control for up to 48 hours.</span></div></section>`:''}
   ${focus.length?`<section class="card" style="border-color:var(--good)"><div class="row between"><h2>Focus foods from your results</h2><span class="ai">Applied</span></div>${focus.map(k=>`<div class="stack" style="gap:2px"><b>${FOOD_FOCUS[k].t}</b><span class="muted" style="font-size:13px">${FOOD_FOCUS[k].f}</span></div>`).join('')}</section>`:''}`;}
 
@@ -1739,12 +1746,12 @@ function conditionsCard(){const act=condActive();
    </section>`;}
 function connectedCard(){const n=(S.bloods||[]).length,d=(S.dexa||[]).length,sg=testSuggestions();
   const row=(t,m,on,lab)=>`<div class="item"><span><b>${t}</b><br><span class="meta">${m}</span></span><span class="${on?'pill pr':'muted'}">${lab}</span></div>`;
-  return `<section class="card"><h2>Connected to your health${ib(BLOOD_TRAINING?'Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.':'DEXA scans and tests can suggest changes to your training and food, and nothing changes until you approve it. Blood results are shown for you to go over with your GP.')}</h2>
+  return `<section class="card"><h2>Connected to your health${ib(!TRAINING_ON?'Your results in one place. A resting metabolism test or dietitian targets can update your food guide, and nothing changes until you approve it.':BLOOD_TRAINING?'Everything here feeds into your training, recovery and food targets. Results suggest changes and nothing changes until you approve it.':'DEXA scans and tests can suggest changes to your training and food, and nothing changes until you approve it. Blood results are shown for you to go over with your GP.')}</h2>
    <div class="list">
     ${row('Blood tests',BLOOD_TRAINING?(n?n+' test'+(n>1?'s':'')+' on file \u00b7 adjusts training, recovery and food':'Adjusts training, recovery and food'):(n?n+' test'+(n>1?'s':'')+' on file':'See your results in one place'),n,n?'Linked':'Not yet')}
-    ${row('DEXA body composition',d?d+' scan'+(d>1?'s':'')+' on file \u00b7 evens out your training':'Evens out muscle by body part',d,d?'Linked':'Not yet')}
+    ${row('DEXA body composition',TRAINING_ON?(d?d+' scan'+(d>1?'s':'')+' on file \u00b7 evens out your training':'Evens out muscle by body part'):(d?d+' scan'+(d>1?'s':'')+' on file':'See your scans in one place'),d,d?'Linked':'Not yet')}
     ${CONDITIONS_ON?row('Conditions',condActive().length?condActive().map(k=>CONDITIONS[k].name).join(', '):'Adjusts exercise and recovery',condActive().length,condActive().length?'Applied':'Optional'):''}
-    ${(SOON.wear?soon:(x=>x))(`<button class="item" style="width:100%" data-act="addwear"><span><b>Wearable</b><br><span class="meta">${wearToday()?'Today\u2019s numbers added':('Type in recovery, HRV and sleep'+(isStore()?'':' \u00b7 auto-sync coming soon'))}</span></span><span class="${wearToday()?'pill pr':'muted'}">${wearToday()?'Added':'+ Add'}</span></button>`)}
+    ${!TRAINING_ON?'':(SOON.wear?soon:(x=>x))(`<button class="item" style="width:100%" data-act="addwear"><span><b>Wearable</b><br><span class="meta">${wearToday()?'Today\u2019s numbers added':('Type in recovery, HRV and sleep'+(isStore()?'':' \u00b7 auto-sync coming soon'))}</span></span><span class="${wearToday()?'pill pr':'muted'}">${wearToday()?'Added':'+ Add'}</span></button>`)}
    </div>
    <span class="tag" style="color:var(--muted);margin-top:4px">Tests and services</span>
    ${SOON.services?'<p class="muted" style="font-size:13px">Add results you already have, or upload the report. Booking with our partners is coming soon.</p>':''}
@@ -1792,7 +1799,7 @@ function protocolCard(){const k=S.proto||'beginner';const P=PROTOCOLS[k];
    <p class="proto-x">Repeat <b>${P.rounds}\u00d7</b> \u00b7 about ${(P.sauna+P.ice+P.rest)*P.rounds-P.rest} min</p>
    <p class="muted" style="font-size:13px;text-align:center">${P.note} Finish on cold to wake up, or on heat to wind down before bed.</p>
    <p class="muted" style="font-size:13px;text-align:center">Phones stay in the lockers, so check these steps before you go in.</p>
-   <button class="btn block" data-act="logproto">I\u2019ve done this</button></section>`;}
+   ${TRAINING_ON?'<button class="btn block" data-act="logproto">I\u2019ve done this</button>':''}</section>`;}
 // ---------- Progress over time: everything members log is kept and charted ----------
 function weeksBack(n){const out=[];const ws=new Date(weekStart()+'T00:00');for(let i=n-1;i>=0;i--){const d=new Date(ws);d.setDate(d.getDate()-7*i);out.push(isoLocal(d));}return out;}
 function inWeek(date,wk){const e=new Date(wk+'T00:00');e.setDate(e.getDate()+7);return date>=wk&&date<isoLocal(e);}
@@ -1826,7 +1833,7 @@ function recoverProgress(){const W=weeksBack(6);const tot=W.map(w=>S.rec.filter(
 const VO2_NORMS={m:[[29,[38,42,46,52]],[39,[36,40,44,50]],[49,[34,38,42,48]],[59,[31,35,39,45]],[200,[28,32,36,42]]],f:[[29,[31,35,39,45]],[39,[29,33,37,43]],[49,[27,31,35,41]],[59,[24,28,32,38]],[200,[21,25,29,35]]]};
 function vo2Rating(v,age,sex){const row=(VO2_NORMS[sex==='f'?'f':'m']).find(r=>age<=r[0])[1];const L=['Needs work','Fair','Good','Excellent','Superior'];let i=0;while(i<4&&v>=row[i])i++;return {l:L[i],i};}
 // The services shown in the app (GLUCOSE_ON hides the glucose monitor; saved results are kept).
-function servicesShown(){return SERVICES.filter(sv=>GLUCOSE_ON||sv.id!=='cgm');}
+function servicesShown(){return SERVICES.filter(sv=>(GLUCOSE_ON||sv.id!=='cgm')&&(TRAINING_ON||!['vo2','physio'].includes(sv.id)));}
 const SERVICES=[
  {id:'vo2',name:'VO2 max test',what:'Your aerobic fitness: how much oxygen your body uses at full effort.',
   fields:[['v','VO2 max','ml/kg/min'],['age','Your age','years']],links:'Adds cardio finishers to your sessions to keep your VO2 max high when fitness is one of your goals.'},
@@ -1853,10 +1860,10 @@ function trend(id){const a=lastT(id),b=prevT(id);if(!a||!b)return '';const k=id=
 // Resting metabolism outside this range is almost always a typo, so it's rejected (it would set a very low calorie target).
 const RMR_MIN=800,RMR_MAX=4000;
 function testSuggestions(){const out=[];const done=S.testDone||{};
-  const v=lastT('vo2');if(v){const r=vo2Rating(v.v,v.age||35,S.sex);if(r.i<=1||(S.goal||'build')==='fit')out.push({id:'vo2-'+v.date,title:r.i<=1?'Build your aerobic fitness':'Keep your VO2 max high',why:`Your VO2 max is ${r.l.toLowerCase()} for your age${(S.goal||'build')==='fit'?' and fitness is one of your goals':''}.`,note:'Adds a 10-minute rower finisher to your sessions. Fitness improves fastest with 2 to 3 cardio sessions a week.',apply:()=>{S.planAdds=[...new Set((S.planAdds||[]).concat('rower'))];}});}
+  const v=TRAINING_ON&&lastT('vo2');if(v){const r=vo2Rating(v.v,v.age||35,S.sex);if(r.i<=1||(S.goal||'build')==='fit')out.push({id:'vo2-'+v.date,title:r.i<=1?'Build your aerobic fitness':'Keep your VO2 max high',why:`Your VO2 max is ${r.l.toLowerCase()} for your age${(S.goal||'build')==='fit'?' and fitness is one of your goals':''}.`,note:'Adds a 10-minute rower finisher to your sessions. Fitness improves fastest with 2 to 3 cardio sessions a week.',apply:()=>{S.planAdds=[...new Set((S.planAdds||[]).concat('rower'))];}});}
   const m=lastT('rmr');if(m&&m.v>=RMR_MIN&&m.v<=RMR_MAX){const kcal=Math.round(m.v*1.5*({fit:.85,build:1.1,strength:1.05}[S.goal||'build'])/50)*50;out.push({id:'rmr-'+m.date,title:`Calorie guide: about ${kcal} kcal a day`,why:`Resting burn ${m.v} kcal × 1.5 for an active day, adjusted for your goal (${GOALS[S.goal||'build'].label.toLowerCase()}).`,note:'Adds a rough calorie guide to your food guide. If you\u2019re pregnant or managing a health condition, ask a dietitian or doctor for your target.',apply:()=>{S.kcal=kcal;}});}
   const g=GLUCOSE_ON&&lastT('cgm');if(g&&(g.avg>6.5||g.tir<90))out.push({id:'cgm-'+g.date,title:'Steadier blood sugar',why:`${g.tir<90?'Only '+g.tir+'% of your time was in range':'Your average glucose ran a little high'}.`,note:'Adds food tips (protein and veg first, fewer refined carbs) and a 10-minute walk after main meals, which lowers the spike.',apply:()=>{S.glucoseFocus=true;}});
-  const p=lastT('physio');if(p){const pr=parsePhysio(p.rec);out.push({id:'physio-'+p.date,title:p.status==='avoid'?`Protect your ${AREA_L[p.area].toLowerCase()}`:`Back to full training: ${AREA_L[p.area].toLowerCase()}`,why:`Your physio says: ${STATUS_L[p.status].toLowerCase()}.`,note:(p.status==='avoid'?'Machines that load it are swapped out of your sessions.':'Machines for that area come back into your sessions.')+(pr.avoid.length?' Also swapped out from their notes: '+pr.avoid.map(id=>M(id).name).join(', ')+'.':'')+(pr.add.length?' Added from their notes: '+pr.add.map(id=>M(id).name).join(', ')+'.':'')+(p.rec?' This is how we read your physio\u2019s notes. Check it matches before you approve.':''),apply:()=>{const inj=new Set(S.injuries||[]);p.status==='avoid'?inj.add(p.area):inj.delete(p.area);S.injuries=[...inj];S.physioAvoid=p.status==='avoid'?pr.avoid:[];S.planAdds=[...new Set((S.planAdds||[]).concat(pr.add))];}});}
+  const p=TRAINING_ON&&lastT('physio');if(p){const pr=parsePhysio(p.rec);out.push({id:'physio-'+p.date,title:p.status==='avoid'?`Protect your ${AREA_L[p.area].toLowerCase()}`:`Back to full training: ${AREA_L[p.area].toLowerCase()}`,why:`Your physio says: ${STATUS_L[p.status].toLowerCase()}.`,note:(p.status==='avoid'?'Machines that load it are swapped out of your sessions.':'Machines for that area come back into your sessions.')+(pr.avoid.length?' Also swapped out from their notes: '+pr.avoid.map(id=>M(id).name).join(', ')+'.':'')+(pr.add.length?' Added from their notes: '+pr.add.map(id=>M(id).name).join(', ')+'.':'')+(p.rec?' This is how we read your physio\u2019s notes. Check it matches before you approve.':''),apply:()=>{const inj=new Set(S.injuries||[]);p.status==='avoid'?inj.add(p.area):inj.delete(p.area);S.injuries=[...inj];S.physioAvoid=p.status==='avoid'?pr.avoid:[];S.planAdds=[...new Set((S.planAdds||[]).concat(pr.add))];}});}
   const d=lastT('diet');if(d&&(d.protein||d.kcal))out.push({id:'diet-'+d.date,title:'Use your dietitian’s targets',why:`${d.protein?d.protein+' g protein':''}${d.protein&&d.kcal?' and ':''}${d.kcal?d.kcal+' kcal':''} a day.`,note:'Replaces the app’s general food targets.',apply:()=>{if(d.protein)S.dietProtein=+d.protein;if(d.kcal)S.kcal=+d.kcal;}});
   return out.filter(x=>!done[x.id]);}
 function servicesCard(){const sg=testSuggestions();
@@ -2356,15 +2363,15 @@ function scanSheet(){
    s=>{startCam(s);s.addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(b){stopCam();machineSheet(b.dataset.pick);}});});
 }
 function profileSheet(){
-  openSheet(`<h1 style="font-size:22px">Profile</h1>${memberBlock()}${USER?accountBlock():''}<p class="muted" style="font-size:13px">Your focus and any injuries shape your sessions and recovery goals.</p>${betaNote()}
-   <span class="tag">Goal</span><div class="chips">${Object.entries(GOALS).map(([k,g])=>`<button class="chip" data-pg="${k}" aria-pressed="${S.goal===k}">${g.label}</button>`).join('')}</div>
+  openSheet(`<h1 style="font-size:22px">Profile</h1>${memberBlock()}${USER?accountBlock():''}${TRAINING_ON?'<p class="muted" style="font-size:13px">Your focus and any injuries shape your sessions and recovery goals.</p>':''}${betaNote()}
+   ${TRAINING_ON?`   <span class="tag">Goal</span><div class="chips">${Object.entries(GOALS).map(([k,g])=>`<button class="chip" data-pg="${k}" aria-pressed="${S.goal===k}">${g.label}</button>`).join('')}</div>
    <span class="tag">Focus</span><div class="chips">${Object.entries(FOCUS).map(([k,f])=>`<button class="chip" data-pf="${k}" aria-pressed="${(S.focus||'balanced')===k}">${f.label}</button>`).join('')}</div>
    <span class="tag">Injuries to work around</span><div class="chips" style="flex-wrap:wrap">${Object.entries(INJURIES).map(([k,l])=>`<button class="chip" data-pi="${k}" aria-pressed="${(S.injuries||[]).includes(k)}">${l}</button>`).join('')}</div>
    <button class="btn block" id="psave">Save</button>
    <button class="btn ghost block" id="pquick">Redo quick start</button>
-   <button class="btn ghost block" id="pclear">Clear my history</button>
+   <button class="btn ghost block" id="pclear">Clear my history</button>`:''}
    <p class="muted" style="font-size:12px;text-align:center"><a href="privacy.html" target="_blank" style="color:inherit">Privacy policy</a> · <a href="support.html" target="_blank" style="color:inherit">Support</a></p>`,
-   s=>{bindAccount(s);s.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{S.focus=b.dataset.pf;s.querySelectorAll('[data-pf]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
+   s=>{bindAccount(s);if(!TRAINING_ON)return;s.querySelectorAll('[data-pf]').forEach(b=>b.onclick=()=>{S.focus=b.dataset.pf;s.querySelectorAll('[data-pf]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
    s.querySelectorAll('[data-pi]').forEach(b=>b.onclick=()=>{const k=b.dataset.pi;const a=new Set(S.injuries||[]);a.has(k)?a.delete(k):a.add(k);S.injuries=[...a];b.setAttribute('aria-pressed',a.has(k));});
    s.querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{S.goal=b.dataset.pg;s.querySelectorAll('[data-pg]').forEach(x=>x.setAttribute('aria-pressed',x===b));});s.querySelector('#psave').onclick=()=>{save();closeSheet();render();toast('Saved');};
        s.querySelector('#pquick').onclick=()=>{closeSheet();quickStart();};
@@ -2464,7 +2471,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.replace('#','');
 render();
 if(TRAIN_PAYWALL)trainSubCheck(); // ask Apple if this account already has the Train subscription (only while Train is paid)
 importPickFromHash();
-if(deep&&M(deep)){history.replaceState(null,'',location.pathname);setTimeout(()=>machineSheet(deep),950);}
+if(deep&&M(deep)){history.replaceState(null,'',location.pathname);if(TRAINING_ON)setTimeout(()=>machineSheet(deep),950);}
 loadEvents();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 setTimeout(()=>{const s=$('#splash');s.style.opacity='0';setTimeout(()=>s.remove(),700);},900);
