@@ -936,6 +936,17 @@ const PANELS=[
 // ClearLabs (clearlabs.com.au) - wholesale blood testing; every result is reviewed by their GP. Half-built 19 Nov 2026.
 // Stage 1 (now): each panel opens a ClearLabs payment link, member pays ClearLabs directly. Paste the links into payLinks.
 // Stage 2 (after the call with Quentin): set live:true. Orders go through /api/clearlabs/order on the Worker and results flow back into the app.
+// ClearLabs checkout button (TEST, 24 Dec 2026). Quentin at ClearLabs set up a placeholder panel: the name and price
+// on the page aren't real yet, and the real Beachouse panel is set up with them from the week of 4 Jan.
+// Members pay ClearLabs on ClearLabs' own checkout. The app takes no payment and sees no card details.
+// CLEARLABS_CHECKOUT_ON: false = only staff and ClearLabs logins (emails at the domains in CHECKOUT_TESTERS) see the button.
+// Set to true once the real panel and price are agreed, so every member sees it.
+const CLEARLABS_CHECKOUT_ON=false;
+const CHECKOUT_TESTERS=['beachousebondi.com','clearlabs.com.au'];
+const CLEARLABS_CHECKOUT='https://app.clearlabs.com.au/patient/checkout?key=beachouse&panels=5b0d95d6-4546-42d4-b97b-27625b39ab3c';
+function checkoutShown(){if(CLEARLABS_CHECKOUT_ON)return true;const e=String(S.mbEmail||'').toLowerCase();return CHECKOUT_TESTERS.some(d=>e.endsWith('@'+d));}
+// Opens the checkout inside the app (in-app browser), or a new tab on the web.
+function openCheckout(){if(!openExt(CLEARLABS_CHECKOUT))window.open(CLEARLABS_CHECKOUT,'_blank','noopener');}
 const CLEARLABS={name:'ClearLabs',live:false,api:API_BASE+'/api/clearlabs',
  payLinks:{essentials:'',performance:'',full:''},
  // ClearLabs marker code -> app marker id. Confirm codes with ClearLabs.
@@ -1007,7 +1018,7 @@ function viewHealth(){
   const list=bloodExample?BLOOD_EXAMPLE:(S.bloods||[]);
   const t=list.slice().sort((a,b)=>a.date<b.date?1:-1)[0];const due=(bloodExample||!HEALTH_REMINDERS)?null:nextDue();
   let out=`<section class="card"><h2>Blood tests${ib('Add your results and compare each test with the last. Your lab report shows the range for each result. Results stay private to you.')}</h2>
-   <div class="row" style="flex-wrap:wrap">${SOON.orderblood?soon('<button class="btn small" data-act="orderblood">Order a blood test</button>'):'<button class="btn small" data-act="orderblood">Order a blood test</button>'}<button class="btn ghost small" data-act="addblood">Add my results</button></div>
+   <div class="row" style="flex-wrap:wrap">${checkoutShown()?'<button class="btn small" data-act="clcheckout">Order a Beachouse blood panel</button>':SOON.orderblood?soon('<button class="btn small" data-act="orderblood">Order a blood test</button>'):'<button class="btn small" data-act="orderblood">Order a blood test</button>'}<button class="btn ghost small" data-act="addblood">Add my results</button></div>
    ${due?`<p class="muted" style="font-size:13px">Next test due: <b style="color:var(--fg)">${fmtDate(due)}</b>${due<=dayISO(0)?' · due now':''}</p>`:''}</section>`;
   if(!t)return out+`<p class="note">No results yet. Once you add your first test, each marker shows here with your last result beside it.</p>${BLOOD_OPTIMISE?'<button class="btn ghost block" data-act="bloodexample">See an example</button>':''}`+bloodDisclaimer();
   if(bloodExample)out+=`<section class="card" style="border-color:var(--gold)"><div class="row between"><b>Example results</b><button class="btn ghost small" data-act="bloodexample">Hide example</button></div><p class="muted" style="font-size:13px">Made-up numbers to show how your results will look. Nothing here is saved.</p></section>`;
@@ -1024,7 +1035,7 @@ function viewHealth(){
 }
 // Shown under every blood results view. Wording from the rules check (23 Dec 2026). Keep it plain; don't soften it.
 function bloodDisclaimer(){
-  return `<section class="card"><h2>Go over these with a doctor</h2><p style="font-size:14px">Book with your own GP or one near the club, and take your lab report with you.</p>
+  return `${checkoutShown()&&!CLEARLABS_CHECKOUT_ON?'<p class="note">Test only: the panel and price on the ClearLabs checkout aren\u2019t final yet.</p>':''}<section class="card"><h2>Go over these with a doctor</h2><p style="font-size:14px">Book with your own GP or one near the club, and take your lab report with you.</p>
    <p class="muted" style="font-size:13px">These are your lab results, not medical advice or a diagnosis. A result outside the range doesn't always mean something is wrong, and one inside it doesn't rule everything out. Go over your results with a GP before you change your training, diet, medication or supplements. If you feel unwell, see a doctor. In an emergency, call 000.</p>
    <a class="btn ghost small" style="justify-self:start" href="${GP_FINDER}" target="_blank" rel="noopener">Book a GP visit</a></section>`;}
 function orderSheet(){
@@ -2457,6 +2468,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.act==='dxreset'){S.planAdds=[];S.dexaDone=[];save();render();toast('Plan changes undone');}
   else if(t.dataset.pv){progView=t.dataset.pv;render();}
   else if(t.dataset.act==='orderblood')orderSheet();
+  else if(t.dataset.act==='clcheckout')openCheckout();
   else if(t.dataset.act==='addblood')addBloodSheet();
   else if(t.dataset.act==='adddexa')addDexaSheet();
   else if(t.dataset.act==='dexainfo')toast('DEXA booking with our partner clinic is coming soon');
