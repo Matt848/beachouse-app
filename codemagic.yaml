@@ -156,13 +156,13 @@ workflows:
         bundle_identifier: com.beachousebondi.checkin
       vars:
         APP_STORE_APPLE_ID: 6848947146   # Beachouse Check-in in App Store Connect
-        APP_VERSION: "1.0"
+        APP_VERSION: "1.1"
       node: 20
       xcode: 26.6 # Xcode 27 builds crash on launch with Capacitor 6 (no UIScene life cycle); 26.x builds launch fine
       cocoapods: default
     scripts:
       - name: Install
-        script: npm install && npm run models
+        script: npm install && npm test && npm run models
       - name: Add iOS project
         script: |
           [ -d ios ] || npx cap add ios
@@ -177,14 +177,17 @@ workflows:
       - name: App permissions
         script: |
           PLIST=ios/App/App/Info.plist
-          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'The camera checks members in by their face at the Beachouse front desk.'" $PLIST || true
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'When you tap to check in, the camera compares your face with your Mindbody photo. No picture is kept.'" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" $PLIST || true
           /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" $PLIST || true
       - name: Signing
         script: xcode-project use-profiles
       - name: Build number
         script: |
-          cd ios/App && agvtool new-version -all $(( $(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1 ))
+          # The higher of "Apple's latest + 1" and Codemagic's own count, in case Apple is still processing the last build
+          NEXT=$(( $(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" 2>/dev/null || echo 0) + 1 ))
+          [ "${BUILD_NUMBER:-0}" -gt "$NEXT" ] && NEXT=$BUILD_NUMBER
+          cd ios/App && agvtool new-version -all $NEXT
           sed -i '' "s/MARKETING_VERSION = [0-9.]*;/MARKETING_VERSION = $APP_VERSION;/g" App.xcodeproj/project.pbxproj
       - name: Build IPA
         script: |

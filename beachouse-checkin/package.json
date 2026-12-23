@@ -1,9 +1,10 @@
 {
   "name": "beachouse-checkin",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Beachouse face check-in for the front-desk iPad",
   "scripts": {
+    "test": "node --test",
     "models": "node copy-face-engine.js",
     "sync": "npm run models && npx cap sync ios"
   },
