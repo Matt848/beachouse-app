@@ -156,7 +156,7 @@ workflows:
         bundle_identifier: com.beachousebondi.checkin
       vars:
         APP_STORE_APPLE_ID: 6848947146   # Beachouse Check-in in App Store Connect
-        APP_VERSION: "1.1"
+        APP_VERSION: "1.2"
       node: 20
       xcode: 26.6 # Xcode 27 builds crash on launch with Capacitor 6 (no UIScene life cycle); 26.x builds launch fine
       cocoapods: default
@@ -168,8 +168,8 @@ workflows:
           [ -d ios ] || npx cap add ios
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4].0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/App/App.xcodeproj/project.pbxproj
           sed -i '' "s/platform :ios, '1[0-4].0'/platform :ios, '15.0'/" ios/App/Podfile
-          # iPad only
-          sed -i '' 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 2;/g' ios/App/App.xcodeproj/project.pbxproj
+          # iPhone and iPad (Capacitor's default, "1,2"). The version in App Store review, 1.1, is iPad only.
+          grep -q 'TARGETED_DEVICE_FAMILY = "1,2";' ios/App/App.xcodeproj/project.pbxproj
           npx cap sync ios
           sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = 1[0-4].0;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" ios/App/Pods/Pods.xcodeproj/project.pbxproj
           cp ../beachouse-app/resources/appicon-1024.png ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png

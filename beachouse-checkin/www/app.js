@@ -263,7 +263,7 @@ async function tryMember() {
   let best = Infinity;
   const ok = await lookFor('Look at the camera', n => { best = Math.min(best, BHCore.distance(n, onFile)); return best <= BHCore.MATCH; });
   if (ok === 'cancelled') return;
-  if (ok === 'no_camera') return checkScreen(m, 'unsure', 'The camera is off. Allow it in the iPad\u2019s Settings > Beachouse Check-in.');
+  if (ok === 'no_camera') return checkScreen(m, 'unsure', 'The camera is off. Allow it in Settings > Beachouse Check-in.');
   if (!ok) return checkScreen(m, 'different', 'Check you chose the right person and see their ID. If it is them, take a new Mindbody photo and try again.');
   const alike = faces.all().find(o => o.id !== String(m.id) && o.face && BHCore.distance(o.face, onFile) - best < BHCore.CLEAR_GAP);
   checkScreen(m, alike ? 'unsure' : 'match', alike ? 'They look a lot like another member, so the iPad may send them to reception.' : 'Ready to use.');
@@ -318,6 +318,12 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = isDemo() ? 'Demo mode.' : 'Connected to Mindbody.'; setTimeout(goHome, 600);
   } catch (e) { cfg = old; $('cfgMsg').textContent = 'Couldn\u2019t connect: ' + e.message + '. Check the server and kiosk key.'; }
 };
+
+// On a phone, the words on screen say phone, not iPad
+if (/iPhone/.test(navigator.userAgent)) {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (w.currentNode.nodeValue.includes('iPad')) w.currentNode.nodeValue = w.currentNode.nodeValue.replace('so you don\u2019t need your phone', 'so you don\u2019t need your pass').replace(/iPad/g, 'phone');
+}
 
 // ---------- start ----------
 (async () => {

@@ -45,6 +45,19 @@
   .pill.match{background:var(--ok)} .pill.unsure{background:#b7791f} .pill.different{background:var(--bad)}
   .bar{display:flex;flex-wrap:wrap;justify-content:center;margin-top:18px}
   #loading p{color:var(--muted);margin-top:16px}
+  /* Phones: everything fits, and long screens scroll instead of being cut off */
+  @media (max-width:600px),(max-height:500px){
+    .screen{overflow-y:auto;-webkit-overflow-scrolling:touch;padding-top:calc(env(safe-area-inset-top) + 64px);padding-bottom:calc(env(safe-area-inset-bottom) + 20px);justify-content:flex-start}
+    .screen::before,.screen::after{content:'';margin:auto}
+    #home button{padding:22px 40px}
+    button{padding:15px 26px;font-size:18px;margin:6px}
+    .consent{font-size:16px;line-height:1.4} .consent li{margin:7px 0 7px 18px}
+    .cam{width:min(46vh,72vw);flex:none}
+    .mark{font-size:min(26vh,180px)}
+    .pin{grid-template-columns:repeat(3,76px)} .pin button{width:76px;height:76px;font-size:26px}
+    .list{max-height:48vh} .row{font-size:17px;padding:12px 4px}
+    input{font-size:18px;padding:13px 16px}
+  }
 </style>
 </head>
 <body>
