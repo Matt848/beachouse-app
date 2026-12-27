@@ -61,7 +61,7 @@ function world() {
     if (u.host === 'photos.example') return new Response('JPEG', { headers: { 'content-type': 'image/jpeg' } });
     if (u.pathname.endsWith('/usertoken/issue')) return Response.json({ AccessToken: 'tok' });
     if (down) return new Response('down', { status: 500 });
-    if (u.pathname.endsWith('/client/clients')) { const ids = u.searchParams.getAll('request.clientIds'); return Response.json({ Clients: ids.length ? ids.map(i => people[i]).filter(Boolean) : Object.values(people) }); }
+    if (u.pathname.endsWith('/client/clients')) { const ids = u.searchParams.getAll('request.clientIds'); if (ids.length > 20) return new Response('too many ids', { status: 400 }); return Response.json({ Clients: ids.length ? ids.map(i => people[i]).filter(Boolean) : Object.values(people) }); }
     if (u.pathname.endsWith('/client/clientservices')) return Response.json({ ClientServices: [] });
     if (u.pathname.endsWith('/client/clientcontracts')) return Response.json({ Contracts: [{ ContractName: GYM, StartDate: '2020-01-01T00:00:00', AutopayStatus: 'Active' }] });
     throw new Error('unexpected ' + u);
@@ -72,7 +72,7 @@ function world() {
     list: async ({ prefix }) => ({ keys: [...kv].filter(([k]) => k.startsWith(prefix)).map(([name, x]) => ({ name, metadata: x.metadata })), list_complete: true }) } };
   const go = async (path, { key = 'ipad-key', body } = {}) => { const r = await worker.fetch(new Request('https://x/api/kiosk/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-kiosk-key': key }, body: body && JSON.stringify(body) }), env);
     return { code: r.status, body: (r.headers.get('content-type') || '').includes('json') ? await r.json() : await r.text() }; };
-  return { go, kv, calls, setDown: v => { down = v; } };
+  return { go, kv, calls, people, setDown: v => { down = v; } };
 }
 test('nothing about a member is given out until they agree, and opting out works straight away', async () => {
   const w = world();
@@ -110,4 +110,14 @@ test('version 1.0 demo for Apple still works', async () => {
   const w = world(); const k = { key: 'app-review-demo' };
   assert.equal((await w.go('ping', k)).body.demo, true); assert.equal((await w.go('status?clientId=demo-1', k)).body.ok, true); assert.equal((await w.go('status?clientId=demo-2', k)).body.reason, 'owing');
   assert.equal((await w.go('members', k)).code, 404); assert.equal(w.calls.length, 0);
+});
+test('Mindbody takes at most 20 member numbers at a time, and everyone still comes back in order', async () => {
+  for (const n of [20, 21, 145]) {
+    const w = world(); const want = [];
+    for (let i = 0; i < n; i++) { const id = String(5000 + i); w.people[id] = { Id: id, FirstName: 'M' + i, LastName: 'Test' }; w.kv.set('optin:' + id, { v: '1', metadata: { agreedAt: i + 1 } }); want.push(id); }
+    const r = await w.go('members'); assert.equal(r.code, 200); assert.deepEqual(r.body.members.map(m => m.id), want);
+    const asks = w.calls.filter(c => c.includes('/client/clients')); assert.equal(asks.length, Math.ceil(n / 20));
+  }
+  const w = world(); for (let i = 0; i < 30; i++) w.kv.set('optin:' + (5000 + i), { v: '1', metadata: {} });
+  w.setDown(true); assert.equal((await w.go('members')).body.error, 'mindbody_unavailable');               // never a half list
 });
