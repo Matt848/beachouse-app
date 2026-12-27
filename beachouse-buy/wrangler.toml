@@ -1,0 +1,16 @@
+# Not deployed yet.
+name = "beachouse-buy"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+[assets]
+directory = "./www"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+[vars]
+MB_SITE_ID = "5737058"
+MB_SERVICE_ID = "100333"
+MB_LOCATION_ID = "98"
+# MB_PAY_METHOD_ID = "" # look this up in Mindbody first
+# [[kv_namespaces]]
+# binding = "BUY_KV"
+# id = ""

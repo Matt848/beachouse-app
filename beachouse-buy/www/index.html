@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="robots" content="noindex">
+<title>Beachouse buy</title><link rel="stylesheet" href="style.css"><style>html,body{height:100%;margin:0;background:#000}</style></head>
+<body><div id="kiosk"></div>
+<script src="words.js"></script><script src="app.js"></script>
+<script>
+  // Talks to this app's own server. The desk key is typed once, on this device.
+  const KEY = 'beachouse_buy_key';
+  const deskKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
+  startBuy({
+    api: async (route, body, key = deskKey()) => { const r = await fetch('/api/buy/' + route, { method: 'POST', headers: { 'content-type': 'application/json', 'x-buy-key': key }, body: JSON.stringify(body || {}) }); return r.json(); },
+    saveKey: (k) => localStorage.setItem(KEY, k), hasKey: !!deskKey(), words: WORDS
+  });
+</script></body></html>

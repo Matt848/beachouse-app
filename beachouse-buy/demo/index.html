@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Beachouse buy app demo</title>
+<meta name="claude:search" content="Working demo of the Beachouse buy app for the front desk, in black and white. Sells a $45 single entry: Buy now, name and email, photo, tap a card, then Welcome to Beachouse, you may enter. Made-up people and a pretend card only. Also holds the plan: how card payment can work, where the buy app and the separate face check-in app are built, and what is left before Apple. Also called a kiosk, point of sale or reception app.">
+<style>
+:root{--black:#000;--white:#fff;--grey:#9b9b9b;--line:#3a3a3a;--box:#141414;--ok:#0f8a43;--desk:#333}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+#kiosk{position:relative;height:100%;background:var(--black);color:var(--white);font:18px/1.45 'Helvetica Neue',Helvetica,Arial,sans-serif;overflow:hidden;touch-action:manipulation}
+#kiosk .screen{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+#kiosk .in{width:100%;max-width:520px;margin:auto;display:flex;flex-direction:column;gap:12px}
+#kiosk .brand{font-weight:800;letter-spacing:.3em;font-size:14px;align-self:flex-start;max-width:100%}
+#kiosk h1{font-size:clamp(28px,7vw,44px);line-height:1.08;letter-spacing:-.02em;font-weight:800;text-wrap:balance}
+#kiosk p{color:#c9c9c9}
+#kiosk .err{color:#fff;font-weight:700}
+#kiosk button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:60px;padding:14px 18px;width:100%;background:var(--white);color:var(--black);cursor:pointer}
+#kiosk button.second{background:transparent;color:var(--white);box-shadow:inset 0 0 0 1.5px #6a6a6a}
+#kiosk button.quiet{background:transparent;color:#d6d6d6;min-height:48px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+#kiosk button:disabled{opacity:.38;cursor:default}
+#kiosk :focus-visible{outline:3px solid #fff;outline-offset:3px}
+#kiosk .box{display:block;background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:9px 16px 8px}
+#kiosk .box:focus-within{border-color:#fff}
+#kiosk .box span{display:block;font-size:14px;color:#b5b5b5}
+#kiosk .box input{width:100%;border:0;background:none;color:#fff;font:inherit;font-size:21px;padding:2px 0 4px;outline:none}
+#kiosk .read{background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;max-height:34vh;overflow-y:auto;font-size:16px;color:#ddd;white-space:pre-line}
+#kiosk .read b{display:block;color:#fff;margin:10px 0 2px}#kiosk .read b:first-child{margin-top:0}
+#kiosk .tick{display:flex;gap:14px;align-items:center;background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:15px 16px;cursor:pointer}
+#kiosk .tick input{width:28px;height:28px;flex:none;accent-color:#fff;margin:0}
+#kiosk .cam{width:min(300px,42vh,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#1a1a1a;margin:4px auto;display:grid;place-items:center;color:#8d8d8d}
+#kiosk .cam video,#kiosk .cam img{width:100%;height:100%;object-fit:cover}#kiosk .cam video{transform:scaleX(-1)}
+#kiosk .cam svg{width:46%}
+#kiosk .screen.ok{background:var(--ok)}#kiosk .screen.desk{background:var(--desk)}
+#kiosk .ok p,#kiosk .desk p{color:#fff}
+#kiosk .mark{width:clamp(110px,24vh,190px)}
+#kiosk .steps{font-size:14px;color:#b5b5b5}
+#kiosk .price{font-size:clamp(76px,22vw,150px);line-height:.95;letter-spacing:-.05em;font-weight:800;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+#kiosk .big{font-size:clamp(20px,5vw,28px);line-height:1.25;color:#fff;font-weight:700}
+#kiosk .card{width:clamp(120px,34vw,190px);margin:14px 0 4px}
+@media(prefers-reduced-motion:no-preference){#kiosk .card path{animation:tap 1.6s ease-in-out infinite}@keyframes tap{50%{opacity:.45}}}
+@media(max-height:640px){#kiosk .screen{padding-block:12px}#kiosk .in{gap:8px}#kiosk button{min-height:50px}}
+@media(prefers-reduced-motion:no-preference){#kiosk .in{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+
+:root{color-scheme:only light}
+html,body{height:100%;margin:0;background:#000}
+body{display:flex;flex-direction:column;font:16px/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#111}
+header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:#fff;padding:calc(env(safe-area-inset-top) + 8px) 14px 8px}
+header strong{flex:1 1 150px;font-size:15px}
+header button,aside .close,aside .pick{font:inherit;font-size:15px;font-weight:700;min-height:44px;border-radius:10px;border:1.5px solid #111;background:#fff;color:#111;padding:6px 14px;cursor:pointer}
+main{flex:1;min-height:0;display:flex}
+#kiosk{flex:1}
+aside{position:fixed;inset:0;z-index:5;background:#fff;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 16px) 18px 40px;display:none}
+aside.open{display:block}
+aside :focus-visible,header :focus-visible{outline:3px solid #0f8a43;outline-offset:2px}
+aside .close{width:100%;margin-bottom:18px;background:#111;color:#fff}
+aside h2{font-size:26px;line-height:1.1;letter-spacing:-.01em;margin:0 0 8px}aside h3{font-size:18px;margin:26px 0 6px}
+aside p{margin:0 0 10px;max-width:66ch}aside ul,aside ol{margin:0;padding-left:22px;max-width:66ch}aside li{margin:0 0 9px}
+aside .pick{display:block;width:100%;text-align:left;font-weight:400;margin:0 0 8px;padding:11px 14px;line-height:1.35}aside .pick b{display:block}
+#plan{margin-top:34px;border-top:2px solid #111;padding-top:24px}
+@media(min-width:900px){aside{position:static;display:block;flex:0 0 min(46%,600px);padding:28px 32px 60px}aside .close,header button{display:none}}
+</style></head>
+<body>
+<header><strong>Demo: made-up people, no real payment</strong><button type="button" id="openPlan">The plan</button></header>
+<main><div id="kiosk"></div>
+<aside id="side" aria-label="Try it and the plan"><button type="button" class="close" id="closeSide">Back to the app</button>
+<section><h2>Try it</h2><p>Press Buy now and go through it yourself, or start as one of these people. Nothing you type leaves this page, and no card is charged.</p><div id="picks"></div></section>
+<section id="plan"><h2>The plan</h2>
+<p><b>How it works.</b> Single entry, $45. Buy now, then name and email, then a photo, then they tap a card. After that it says "Welcome to Beachouse. You may enter."</p>
+<h3>Two separate apps</h3>
+<ul><li><b>Check-in:</b> the face app. It has its own code, server and App Store listing, and this doesn't touch it.</li>
+<li><b>Buy:</b> this one. It gets its own code, server and App Store listing, under your Beachouse accounts.</li></ul>
+<h3>Taking the card</h3>
+<p>Your website takes Apple Pay on the buyer's own phone, so it doesn't work for somebody without one. Two ways do:</p>
+<ul><li><b>Tap on an iPhone:</b> they tap their card on the desk iPhone itself. It needs Apple's permission first, and it doesn't work on an iPad. About $0.99 a sale with Stripe for an Australian card.</li>
+<li><b>Tap on a card reader:</b> a Stripe reader sits next to an iPad. The reader is $449 plus GST, then about $0.84 a sale.</li></ul>
+<p>Mindbody's own tap to pay works in Australia, but only inside its Business app with staff pressing the buttons. This app can't open it. (Prices from Stripe's and Mindbody's own pages, 28 Dec 2026.)</p>
+<h3>What it does in Mindbody</h3>
+<ul><li>Asks for the least Mindbody allows: first name, last name and email. If your Mindbody settings insist on more, like a mobile, that box has to be added.</li>
+<li>Makes the profile and saves the photo before the card is tapped, so a problem there never costs anyone money.</li>
+<li>Records the $45 sale, emails the receipt and uses the entry straight away, so it can't be used twice.</li>
+<li>If they've been before, the entry goes on their old profile and nothing else on it changes.</li></ul>
+<h3>One thing I added</h3>
+<p>A box for "I'm 16 or over and I agree to the waiver, terms and privacy policy", on the name and email screen. Your join page asks for the same, and without it people would train with no waiver.</p>
+<h3>If something goes wrong</h3>
+<ul><li><b>Card declined:</b> it says so and offers another try.</li><li><b>Paid, but Mindbody didn't save it:</b> it says "You've paid. Please see reception" and never charges twice.</li><li><b>They walk away:</b> the payment is cancelled and everything they typed is wiped.</li></ul>
+<h3>Not tested yet</h3><p>It hasn't run against the real Mindbody, with a real card, or on a real iPhone or iPad.</p>
+</section></aside></main>
+<script type="module">
+{
+// Cloudflare Worker for the Beachouse buy app (planned name "beachouse-buy"). NOT LIVE YET.
+// Sells one thing at the desk: a single entry. Buy now > name and email > photo > pay > welcome.
+// The face check-in app is separate, with its own server. This one doesn't touch it.
+//
+// SETTINGS
+//   Secrets: MB_API_KEY, MB_STAFF_USERNAME, MB_STAFF_PASSWORD   the Mindbody login this server uses
+//            BUY_KEY    long random text, typed once into the desk device
+//            SIGN_KEY   long random text, signs the short-lived order tickets
+//   Plain:   MB_SITE_ID = 5737058, MB_SERVICE_ID = 100333 (Beachouse Gym | Single Entry), MB_LOCATION_ID = 98 (the one the website sells from),
+//            MB_PAY_METHOD_ID = the payment type in Mindbody that desk card sales are recorded under
+//   KV binding: BUY_KV (Mindbody login token, orders)
+//   PAY      the card reader. NOT CHOSEN YET, so there is no real one here, only the pretend one in the demo.
+//            It has to offer: start(orderId, cents) > id, status(id) > 'waiting' | 'paid' | 'declined', cancel(id).
+//            This server never sees a card number.
+//
+// ADDRESSES (all POST /api/buy/... with the header x-buy-key)
+//   price   { price, waiver }                                  read live from Mindbody
+//   order   { firstName, lastName, email, agreed, waiverVersion, photo? } > { result: 'pay', ticket } | { result: 'reception' }
+//   pay     { ticket } > { state: 'waiting' }                  asks the reader for the card
+//   paid    { ticket } > { state: 'waiting' | 'declined' | 'welcome' | 'paid_see_reception' }
+//   cancel  { ticket } > { state: 'cancelled' } or, if the card had already gone through, the same answer as paid
+
+const MB_API = 'https://api.mindbodyonline.com/public/v6';
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const MINUTE = 60, DAY = 86400;
+const MAX_PHOTO = 3000000;          // letters of base64, about 2.2 MB. Mindbody's own limit is 4 MB
+
+// ---------- signing ----------
+const enc = new TextEncoder();
+async function hmac(env, text) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.SIGN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)))].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function ticket(env, orderId) { const body = orderId + '~' + (Date.now() + 20 * MINUTE * 1000); return body + '.' + await hmac(env, body); }
+async function readTicket(env, t) {
+  const [body, sig] = String(t || '').split('.');
+  if (!body || !sameText(sig, await hmac(env, body))) return null;
+  const [id, until] = body.split('~'); return Date.now() < Number(until) ? id : null;
+}
+function sameText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b || a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+// ---------- Mindbody ----------
+const siteOf = (env) => String(env.MB_SITE_ID || '5737058');
+const go = (env, url, init) => (env.FETCH || fetch)(url, init);
+async function staffToken(env, force = false) {
+  if (!force) { const t = await env.BUY_KV.get('staff-token'); if (t) return t; }
+  const r = await go(env, MB_API + '/usertoken/issue', { method: 'POST', headers: { 'Api-Key': env.MB_API_KEY, SiteId: siteOf(env), 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ Username: env.MB_STAFF_USERNAME, Password: env.MB_STAFF_PASSWORD }) });
+  if (!r.ok) { console.log('mb token', r.status); return null; }
+  const t = (await r.json()).AccessToken; if (t) await env.BUY_KV.put('staff-token', t, { expirationTtl: 6 * DAY });
+  return t || null;
+}
+async function mb(env, path, body) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let r;
+    try {
+      const tok = await staffToken(env, attempt > 0); if (!tok) return { ok: false, code: 'login' };
+      r = await go(env, MB_API + path, { method: body ? 'POST' : 'GET', ...(body ? { body: JSON.stringify(body) } : {}),
+        headers: { 'Api-Key': env.MB_API_KEY, SiteId: siteOf(env), Authorization: tok, accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) } });
+    } catch { return { ok: false, code: 'offline' }; }
+    if (r.status === 401 && attempt === 0) continue;
+    const data = await r.json().catch(() => ({})); if (r.ok) return { ok: true, data };
+    const e = data.Error || {}; console.log('mb', path.split('?')[0], r.status, e.Code || '');   // never the address: it can hold an email
+    return { ok: false, code: e.Code || String(r.status), message: e.Message || '' };
+  }
+  return { ok: false, code: 'login' };
+}
+const query = (o) => '?' + new URLSearchParams(Object.entries(o).map(([k, v]) => ['request.' + k, String(v)]));
+
+// The price comes from Mindbody, the same place the website reads it, so the two can't disagree.
+async function priceNow(env) {
+  const r = await mb(env, '/sale/services?ServiceIds=' + encodeURIComponent(env.MB_SERVICE_ID));
+  const s = r.ok && (r.data.Services || []).find((x) => String(x.Id) === String(env.MB_SERVICE_ID)), p = s && Number(s.OnlinePrice ?? s.Price);
+  return p > 0 ? p : null;
+}
+async function waiver(env) {
+  const r = await mb(env, '/site/liabilitywaiver');   // NOT SEEN YET: the exact shape of the real answer, so both forms are read
+  const d = r.ok ? r.data : {}, w = d.LiabilityWaiver && typeof d.LiabilityWaiver === 'object' ? d.LiabilityWaiver : d;
+  const text = String(w.LiabilityWaiver || w.Text || w.Content || '').replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+  return text ? { text, version: w.ModifiedDateTime || '' } : null;
+}
+
+// ---------- the order: a profile, then a photo. No money yet ----------
+const text = (v, n) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
+const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}]/gu, '');
+const reception = (reason) => { console.log('order to reception', reason); return json({ result: 'reception' }); };
+async function order(env, body) {
+  const p = { firstName: text(body.firstName, 50), lastName: text(body.lastName, 50), email: text(body.email, 120).toLowerCase() };
+  if (!plain(p.firstName) || !plain(p.lastName) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) return json({ error: 'bad_input' }, 400);
+  if (body.agreed !== true) return json({ error: 'not_agreed' }, 400);
+  const price = await priceNow(env); if (!price) return reception('no price');
+
+  const mail = await mb(env, '/client/clients' + query({ searchText: p.email, limit: 50, includeInactive: true })); if (!mail.ok) return reception('mindbody down');
+  const same = (mail.data.Clients || []).filter((c) => String(c.Email || '').trim().toLowerCase() === p.email);
+  let id, fresh = false;
+  if (same.length) {
+    // They've been before. A typed email doesn't prove who they are, so nothing on that profile is changed or shown: it only gets the entry.
+    const fits = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName));
+    if (fits.length !== 1) return reception('email on file under another name');
+    id = fits[0].Id;
+  } else {
+    const made = await mb(env, '/client/addclient', { FirstName: p.firstName, LastName: p.lastName, Email: p.email, Country: 'AU', SendAccountEmails: true });
+    id = made.ok && made.data.Client && made.data.Client.Id; if (!id) return reception(/required/i.test(made.code + made.message) ? 'Mindbody wants more details' : 'profile not saved');
+    fresh = true;
+  }
+  let photoSaved = false;
+  if (fresh) {
+    const w = await mb(env, '/client/acceptliabilitywaiver', { ClientId: String(id), ...(body.waiverVersion ? { WaiverVersionDateTime: body.waiverVersion } : {}) });
+    if (!w.ok) return reception('waiver not saved');
+    const photo = typeof body.photo === 'string' ? body.photo.replace(/^data:image\/jpeg;base64,/, '') : '';
+    photoSaved = photo.length >= 1000 && photo.length <= MAX_PHOTO && /^[A-Za-z0-9+/=]+$/.test(photo) && (await mb(env, '/client/uploadclientphoto', { ClientId: String(id), Bytes: photo })).ok;
+  }
+  const orderId = crypto.randomUUID();
+  await save(env, orderId, { clientId: String(id), cents: Math.round(price * 100), step: 'new' });
+  return json({ result: 'pay', price, photoSaved, ticket: await ticket(env, orderId) });
+}
+const save = (env, id, o) => env.BUY_KV.put('order:' + id, JSON.stringify(o), { expirationTtl: 2 * DAY });
+
+// ---------- paying. Each order can be charged once and recorded once ----------
+async function pay(env, id, o) {
+  if (o.step === 'done' || o.step === 'stuck') return paid(env, id, o);
+  if (o.payId) { const now = await env.PAY.status(o.payId); if (now !== 'declined') return paid(env, id, o); }   // one card request at a time
+  const payId = await env.PAY.start(id, o.cents); await save(env, id, { ...o, payId, step: 'paying' });
+  return json({ state: 'waiting' });
+}
+async function paid(env, id, o) {
+  if (o.step === 'done') return json({ state: 'welcome' });
+  if (o.step === 'stuck' || o.step === 'saving') return json({ state: 'paid_see_reception' });   // never record a sale twice
+  if (!o.payId) return json({ error: 'not_started' }, 400);
+  const now = await env.PAY.status(o.payId); if (now !== 'paid') return json({ state: now });
+  await save(env, id, { ...o, step: 'saving' });
+  const amount = o.cents / 100;
+  const sale = await mb(env, '/sale/checkoutshoppingcart', { ClientId: o.clientId, LocationId: Number(env.MB_LOCATION_ID), Test: false, InStore: true, SendEmail: true,
+    Items: [{ Item: { Type: 'Service', Metadata: { Id: Number(env.MB_SERVICE_ID) } }, Quantity: 1 }], Payments: [{ Type: 'Custom', Metadata: { Amount: amount, Id: Number(env.MB_PAY_METHOD_ID) } }] });
+  if (!sale.ok) { console.log('PAID BUT NOT SAVED', id, o.clientId); await save(env, id, { ...o, step: 'stuck' }); return json({ state: 'paid_see_reception' }); }
+  // They walk straight in, so the entry is used now. That's what stops it being used a second time.
+  const visit = await mb(env, '/client/addarrival', { ClientId: o.clientId, LocationId: Number(env.MB_LOCATION_ID), Test: false });
+  if (!visit.ok || visit.data.ArrivalAdded === false) console.log('visit not saved', id, o.clientId);
+  await save(env, id, { ...o, step: 'done' });
+  return json({ state: 'welcome' });
+}
+async function cancel(env, id, o) {
+  if (!o.payId) return json({ state: 'cancelled' });
+  await env.PAY.cancel(o.payId);
+  return (await env.PAY.status(o.payId)) === 'paid' || o.step === 'done' ? paid(env, id, o) : json({ state: 'cancelled' });
+}
+
+async function handleBuy(request, env) {
+  const route = new URL(request.url).pathname.replace(/^\/api\/buy\/?/, '').replace(/\/$/, '');
+  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'SIGN_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', 'MB_PAY_METHOD_ID', 'BUY_KV', 'PAY'].some((k) => !env[k])) return json({ error: 'not_configured' }, 503);
+  if (!sameText(request.headers.get('x-buy-key') || '', env.BUY_KEY)) return json({ error: 'bad_key' }, 401);
+  if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
+  const body = await request.json().catch(() => ({})) || {};
+  if (route === 'price') { const [price, w] = await Promise.all([priceNow(env), waiver(env)]); return price && w ? json({ price, waiver: w }) : json({ error: 'mindbody' }, 502); }
+  if (route === 'order') return order(env, body);
+  const step = { pay, paid, cancel }[route]; if (!step) return json({ error: 'not_found' }, 404);
+  const id = await readTicket(env, body.ticket), o = id && await env.BUY_KV.get('order:' + id, 'json');
+  return o ? step(env, id, o) : json({ error: 'expired' }, 400);
+}
+
+
+// A pretend Mindbody and a pretend card reader with made-up people, for the demo and the tests. Nothing here reaches the real ones.
+function pretendMindbody() {
+  const state = { price: 45, calls: [], down: false, noSale: false, noVisits: false, sales: [], visits: [], nextId: 9100,
+    clients: [{ Id: '9001', FirstName: 'Ana', LastName: 'Example', Email: 'ana@example.com', PhotoUrl: 'on file', LiabilityRelease: true }] };
+  const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  const find = (id) => state.clients.find((c) => c.Id === String(id));
+  state.fetch = async (url, init = {}) => {
+    const u = new URL(url), q = u.searchParams, path = u.pathname.replace('/public/v6', ''), body = init.body ? JSON.parse(init.body) : {};
+    state.calls.push({ path, body });
+    if (state.down) return reply({ Error: { Code: 'Down' } }, 503);
+    if (path === '/usertoken/issue') return reply({ AccessToken: 'pretend' });
+    if (path === '/sale/services') return reply({ Services: [{ Id: '100333', Name: 'Beachouse Gym | Single Entry', Price: state.price, OnlinePrice: state.price }] });
+    if (path === '/site/liabilitywaiver') return reply({ LiabilityWaiver: '<p>This is where your own Mindbody waiver shows, word for word.</p>', ModifiedDateTime: '2026-12-01T00:00:00Z' });
+    if (path === '/client/clients') { const t = (q.get('request.searchText') || '').toLowerCase(); return reply({ Clients: state.clients.filter((c) => c.Email.toLowerCase().includes(t)) }); }
+    if (path === '/client/addclient') { if (state.wantsMore) return reply({ Error: { Code: 'InvalidParameter', Message: 'MobilePhone is a required field' } }, 400); const c = { ...body, Id: String(state.nextId++), PhotoUrl: '' }; state.clients.push(c); return reply({ Client: c }); }
+    if (path === '/client/acceptliabilitywaiver') { find(body.ClientId).LiabilityRelease = true; return reply({}); }
+    if (path === '/client/uploadclientphoto') { find(body.ClientId).PhotoUrl = 'data:image/jpeg;base64,' + body.Bytes; return reply({}); }
+    if (path === '/sale/checkoutshoppingcart') { if (state.noSale) return reply({ Error: { Code: 'CardOrPaymentError' } }, 400); state.sales.push(body); return reply({ ShoppingCart: { GrandTotal: body.Payments[0].Metadata.Amount } }); }
+    if (path === '/client/addarrival') { if (state.noVisits) return reply({ Error: { Code: 'PermissionDenied' } }, 403); state.visits.push(body.ClientId); return reply({ ArrivalAdded: true }); }
+    return reply({ Error: { Code: 'NotFound' } }, 404);
+  };
+  return state;
+}
+// status changes only when somebody "taps". beforeCancel lets a test have the card go through at the last second.
+function pretendReader() {
+  const r = { list: [], tap: (what) => { const p = r.list.at(-1); if (p && p.status === 'waiting') p.status = what; },
+    start: async (orderId, cents) => { r.list.push({ orderId, cents, status: 'waiting' }); return String(r.list.length); },
+    status: async (id) => r.list[id - 1].status, cancel: async (id) => { if (r.beforeCancel) r.beforeCancel(); const p = r.list[id - 1]; if (p.status === 'waiting') p.status = 'cancelled'; } };
+  return r;
+}
+function pretendStorage() {
+  const m = new Map();
+  return { m, get: async (k, type) => { const v = m.has(k) ? m.get(k) : null; return v !== null && type === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) };
+}
+const pretendEnv = (mindbody, reader) => ({ MB_API_KEY: 'x', MB_STAFF_USERNAME: 'x', MB_STAFF_PASSWORD: 'x', BUY_KEY: 'demo', SIGN_KEY: 'made-up signing words for the demo only', MB_SERVICE_ID: '100333', MB_LOCATION_ID: '98', MB_PAY_METHOD_ID: '99', BUY_KV: pretendStorage(), PAY: reader, FETCH: mindbody.fetch });
+
+// The buy app's screens. Everything someone types is wiped when they finish, start over or walk away.
+function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pretendCard = null, saved = null, pollMs = 1200, onScreen = () => {} }) {
+  const root = document.getElementById('kiosk');
+  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', noCamera: false });
+  let s = blank(), shop = null, now = '', timer = null, poll = null, stream = null, busy = false, visit = 0;
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+  const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
+  const money = () => '$' + (Number.isInteger(shop.price) ? shop.price : shop.price.toFixed(2));
+  const btn = (act, label, kind = '') => `<button type="button" data-do="${act}" class="${kind}">${label}</button>`;
+  const box = (id, label, more = '') => `<label class="box"><span>${label}</span><input id="${id}" value="${esc(s[id])}" autocomplete="off" autocorrect="off" spellcheck="false" ${more}></label>`;
+  const note = () => s.msg ? `<p class="err" role="alert">${esc(s.msg)}</p>` : '';
+  const steps = (n) => `<p class="steps">Step ${n} of 3</p>`;
+  const person = '<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true"><circle cx="50" cy="34" r="19"/><path d="M12 92c0-24 16-34 38-34s38 10 38 34z"/></svg>';
+  const tick = '<svg class="mark" viewBox="0 0 100 100" fill="none" stroke="#fff" stroke-width="13" aria-hidden="true"><path d="M12 54l25 26 51-58"/></svg>';
+  const card = '<svg class="card" viewBox="0 0 120 84" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" aria-hidden="true"><rect x="4" y="14" width="74" height="56" rx="8"/><path d="M4 32h74M16 54h22M90 28q9 14 0 28M102 20q15 22 0 44"/></svg>';
+
+  const SCREENS = {
+    setup: () => ({ html: `<h1>Set up this device</h1><p>Type the desk key once. It stays on this device.</p><label class="box"><span>Desk key</span><input id="key" type="password" autocomplete="off"></label>${note()}${btn('test', 'Test and save')}` }),
+    wait: () => ({ html: `<h1>${esc(s.msg || 'One moment')}</h1>` }),
+    closed: () => ({ look: 'desk', html: `<h1>Please buy at reception</h1><p>This screen can\u2019t sell right now.</p>${btn('restart', 'Try again', 'second')}` }),
+    buy: () => ({ html: `<h1>Single entry</h1><b class="price">${money()}</b><p>1 entry only, valid today. No re-entry. No refunds for change of mind.</p>${btn('start', 'Buy now')}` }),
+    details: () => ({ wait: 150, html: `${steps(1)}<h1>Your details</h1>${box('firstName', 'First name', 'autocapitalize="words"')}${box('lastName', 'Last name', 'autocapitalize="words"')}${box('email', 'Email', 'type="email" inputmode="email" autocapitalize="none"')}<label class="tick"><input type="checkbox" id="agreed" ${s.agreed ? 'checked' : ''}><span>I\u2019m 16 or over and I agree to the waiver, terms and privacy policy</span></label>${note()}${btn('photo', 'Next')}${btn('read', 'Read the waiver, terms and privacy policy', 'quiet')}${btn('restart', 'Start over', 'second')}` }),
+    read: () => ({ wait: 300, html: `<h1>Waiver, terms and privacy</h1><div class="read" tabindex="0"><b>Waiver</b>${esc(shop.waiver.text)}<b>Terms</b>${esc(words.terms)}<b>Privacy</b>${esc(words.privacy)}</div>${btn('back', 'Back')}` }),
+    photo: () => ({ wait: 150, html: `${steps(2)}<h1>Your photo</h1><p>Reception uses it to check it\u2019s you.</p><div class="cam">${s.photo ? `<img src="${esc(s.photo)}" alt="Your photo">` : stream ? '<video autoplay playsinline muted></video>' : person}</div>${note()}${
+      s.photo ? btn('order', 'Next') + btn('camera', 'Take it again', 'second') : (stream ? btn('snap', 'Take photo') : btn('camera', 'Open the camera')) + (madeUpPhoto ? btn('madeup', 'Demo: use a made-up photo', 'second') : '') + (s.noCamera && !madeUpPhoto ? btn('order', 'Carry on without a photo', 'second') : '')}${btn('restart', 'Start over', 'quiet')}` }),
+    pay: () => ({ html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : 'Tap your card to pay'}</p>${s.msg ? btn('again', 'Try again') : ''}${pretendCard && !s.msg ? btn('tap', 'Demo: pretend to tap a card') + btn('decline', 'Demo: pretend it\u2019s declined', 'second') : ''}${btn('stop', 'Cancel', 'quiet')}` }),
+    welcome: () => ({ look: 'ok', wait: 8, html: `${tick}<h1>Welcome to Beachouse, ${esc(s.firstName)}</h1><p class="big">You may enter.</p>` }),
+    reception: () => ({ look: 'desk', wait: 45, html: `<h1>Please see reception</h1><p>They\u2019ll finish this with you. You haven\u2019t been charged.</p>${btn('restart', 'Done')}` }),
+    paidhelp: () => ({ look: 'desk', wait: 120, html: `<h1>You\u2019ve paid. Please see reception</h1><p>Your card went through, but your entry didn\u2019t save. Don\u2019t pay again.</p>${btn('restart', 'Done')}` }),
+    unsure: () => ({ look: 'desk', wait: 120, html: `<h1>Please see reception</h1><p>We lost the connection, so we can\u2019t tell if your card was charged. Reception will check. Don\u2019t pay again yet.</p>${btn('restart', 'Done')}` })
+  };
+
+  function show(name) {
+    now = name; const v = SCREENS[name]();
+    root.innerHTML = `<section class="screen ${v.look || ''}" data-screen="${name}"><div class="brand">BEACHOUSE</div><div class="in">${v.html}</div></section>`;
+    if (stream && $('video')) $('video').srcObject = stream;
+    refresh(); touch(); onScreen(name);
+  }
+  const leave = () => now === 'pay' ? stop() : restart();
+  function touch() { clearTimeout(timer); const w = now === 'pay' ? 90 : (SCREENS[now]() || {}).wait; if (w) timer = setTimeout(leave, w * 1000); }
+  async function restart() {
+    visit++; busy = false; clearTimeout(poll); cameraOff(); s = blank(); const mine = visit;
+    if (!words.ready) return show('closed');
+    if (shop) show('buy'); else show('wait');
+    let r; try { r = await api('price', {}); } catch { r = {}; }           // a new price or waiver shows for the next person
+    if (mine !== visit) return; const was = shop && shop.price;
+    if (r.price && r.waiver) { shop = r; if (now === 'wait' || (now === 'buy' && was !== r.price)) show('buy'); } else if (now === 'wait' || now === 'buy') { shop = null; show('closed'); }
+  }
+  const emailOk = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email.trim());
+  function refresh() { if (now === 'details') $('[data-do="photo"]').disabled = !(s.firstName.trim() && s.lastName.trim() && emailOk() && s.agreed); }
+  function say(screen, msg) { s.msg = msg; show(screen); s.msg = ''; }
+  async function ask(route, body, waiting, after) {
+    if (busy) return; busy = true; const mine = visit; if (waiting) say('wait', waiting);
+    let r; try { r = await api(route, body); } catch { r = { error: 'offline' }; }
+    if (mine !== visit) return; busy = false; after(r || {});
+  }
+
+  // ---------- camera: on when they reach the photo step, off as soon as the photo is taken ----------
+  function cameraOff() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; }
+  async function cameraOn() {
+    const mine = visit; s.photo = ''; show('photo');
+    try { const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); if (mine !== visit || now !== 'photo' || s.photo) return got.getTracks().forEach((t) => t.stop()); cameraOff(); stream = got; show('photo'); }
+    catch { if (mine === visit && now === 'photo' && !s.photo) { s.noCamera = true; say('photo', madeUpPhoto ? 'The camera isn\u2019t available here.' : 'The camera isn\u2019t working. Reception can take your photo.'); } }
+  }
+  function snap() {
+    const v = $('video'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'), side = Math.min(v.videoWidth, v.videoHeight);
+    c.width = c.height = 720; c.getContext('2d').drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 720, 720);
+    s.photo = c.toDataURL('image/jpeg', .85); cameraOff(); show('photo');
+  }
+  function ding() { try { const a = ding.a || (ding.a = new (window.AudioContext || window.webkitAudioContext)()); a.resume(); [880, 1320].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * .14; o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g).connect(a.destination); o.start(t); o.stop(t + .42); }); } catch { /* no sound */ } }
+
+  // ---------- paying: the card reader does the card. This screen only waits for its answer ----------
+  let lost = 0;
+  function startPay() { lost = 0; s.msg = ''; show('pay'); ask('pay', { ticket: s.ticket }, '', (r) => { if (r.state) answer(r); else show('unsure'); }); }
+  function answer(r) {
+    clearTimeout(poll);
+    if (r.state === 'waiting') { lost = 0; poll = setTimeout(check, pollMs); }
+    else if (r.state === 'declined') say('pay', 'That card was declined. You haven\u2019t been charged.');
+    else if (r.state === 'welcome') { show('welcome'); ding(); }
+    else if (r.state === 'paid_see_reception') show('paidhelp');
+    else if (r.state === 'cancelled') restart();
+    else if (++lost < 5) poll = setTimeout(check, pollMs * 2); else show('unsure');
+  }
+  function check() { if (busy) { poll = setTimeout(check, 200); return; } ask('paid', { ticket: s.ticket }, '', answer); }
+  function stop() { clearTimeout(poll); if (busy) { poll = setTimeout(stop, 200); return; } ask('cancel', { ticket: s.ticket }, 'One moment', (r) => r.state ? answer(r) : show('unsure')); }
+
+  const DO = {
+    restart, start: () => show('details'), read: () => show('read'), back: () => show('details'), camera: cameraOn, snap, photo: cameraOn,
+    madeup: () => { cameraOff(); s.photo = madeUpPhoto(); show('photo'); },
+    order: () => { cameraOff(); ask('order', { firstName: s.firstName, lastName: s.lastName, email: s.email, agreed: s.agreed, waiverVersion: shop.waiver.version, ...(s.photo ? { photo: s.photo } : {}) }, 'One moment', (r) => {
+      if (r.result === 'pay') { s.ticket = r.ticket; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
+    again: startPay, stop,
+    tap: () => pretendCard('paid'), decline: () => pretendCard('declined'),
+    test: async () => { const k = $('#key').value.trim(); let r; try { r = await api('price', {}, k); } catch { r = {}; }
+      const bad = r.error === 'bad_key' ? 'That key isn\u2019t right.' : r.error === 'not_configured' ? 'The server isn\u2019t set up yet.' : !r.price ? 'The server didn\u2019t give a price.' : '';
+      if (bad) return say('setup', bad); saveKey(k); restart(); }
+  };
+  root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; touch(); const act = b.dataset.do; if (act && (!busy || ['restart', 'stop', 'tap', 'decline'].includes(act))) DO[act](); });
+  root.addEventListener('input', (e) => { const t = e.target; touch(); if (t.id === 'agreed') s.agreed = t.checked; else if (t.id in s) s[t.id] = t.value; refresh(); });
+  // Enter moves to the next empty box, then presses the main button.
+  root.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault();
+    const next = $$('.box input').find((i) => !i.value.trim()); if (next && next !== e.target) return next.focus(); const b = $('.in [data-do]:not(.second):not(.quiet)'); if (b && !b.disabled) b.click(); else e.target.blur(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !madeUpPhoto && ['details', 'read', 'photo'].includes(now)) restart(); });
+
+  if (!hasKey) show('setup'); else restart().then(() => { if (saved && ['details', 'photo'].includes(saved.now) && now === 'buy') { s = { ...s, ...saved.s }; show(saved.now); } });
+  return { restart: leave, fill: (p) => { restart(); if (shop) { s = { ...s, ...p }; show('details'); } }, keep: () => ({ now, s: { ...s, photo: '', ticket: '', msg: '' } }) };
+}
+
+const mindbody = pretendMindbody(), reader = pretendReader(), env = pretendEnv(mindbody, reader);
+const api = async (route, body) => { const r = await handleBuy(new Request('https://buy.example/api/buy/' + route, { method: 'POST', headers: { 'x-buy-key': 'demo' }, body: JSON.stringify(body || {}) }), env); return r.json(); };
+// A drawn face, so the photo step works where there's no camera.
+const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 720; const g = c.getContext('2d'); const dot = (x, y, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
+  g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
+const words = { ready: true, terms: 'Your terms from the website will show here.', privacy: 'Your privacy policy from the website will show here.' };
+// A tap waits a moment if the reader isn't asking for a card yet.
+const tapCard = (what, tries = 20) => { const p = reader.list.at(-1); if (p && p.status === 'waiting') reader.tap(what); else if (tries) setTimeout(() => tapCard(what, tries - 1), 50); };
+const hot = window.claude?.hot;
+const start = (d) => {
+  const app = startBuy({ api, words, madeUpPhoto, pretendCard: tapCard, pollMs: 400, saved: d && d.buy });
+  hot?.snapshot?.(() => ({ buy: app.keep() }));
+  const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Goes to reception, not charged', {}], [{ firstName: 'Tom', lastName: 'Paid', email: 'tom@example.com' }, 'Mindbody fails after paying', 'Told they\u2019ve paid, sent to reception', { noSale: true }]];
+  const side = document.getElementById('side');
+  document.getElementById('picks').innerHTML = PEOPLE.map(([p, what, then], i) => `<button type="button" class="pick" data-i="${i}"><b>${p.firstName}: ${what}</b>${then}</button>`).join('');
+  document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; Object.assign(mindbody, { noSale: false }, p[3]); side.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };
+  document.getElementById('openPlan').onclick = () => { side.classList.add('open'); document.getElementById('closeSide').focus({ preventScroll: true }); }; document.getElementById('closeSide').onclick = () => side.classList.remove('open');
+};
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script></body></html>

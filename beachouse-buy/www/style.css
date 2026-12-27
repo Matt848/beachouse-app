@@ -1,0 +1,35 @@
+:root{--black:#000;--white:#fff;--grey:#9b9b9b;--line:#3a3a3a;--box:#141414;--ok:#0f8a43;--desk:#333}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+#kiosk{position:relative;height:100%;background:var(--black);color:var(--white);font:18px/1.45 'Helvetica Neue',Helvetica,Arial,sans-serif;overflow:hidden;touch-action:manipulation}
+#kiosk .screen{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 24px)}
+#kiosk .in{width:100%;max-width:520px;margin:auto;display:flex;flex-direction:column;gap:12px}
+#kiosk .brand{font-weight:800;letter-spacing:.3em;font-size:14px;align-self:flex-start;max-width:100%}
+#kiosk h1{font-size:clamp(28px,7vw,44px);line-height:1.08;letter-spacing:-.02em;font-weight:800;text-wrap:balance}
+#kiosk p{color:#c9c9c9}
+#kiosk .err{color:#fff;font-weight:700}
+#kiosk button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:60px;padding:14px 18px;width:100%;background:var(--white);color:var(--black);cursor:pointer}
+#kiosk button.second{background:transparent;color:var(--white);box-shadow:inset 0 0 0 1.5px #6a6a6a}
+#kiosk button.quiet{background:transparent;color:#d6d6d6;min-height:48px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+#kiosk button:disabled{opacity:.38;cursor:default}
+#kiosk :focus-visible{outline:3px solid #fff;outline-offset:3px}
+#kiosk .box{display:block;background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:9px 16px 8px}
+#kiosk .box:focus-within{border-color:#fff}
+#kiosk .box span{display:block;font-size:14px;color:#b5b5b5}
+#kiosk .box input{width:100%;border:0;background:none;color:#fff;font:inherit;font-size:21px;padding:2px 0 4px;outline:none}
+#kiosk .read{background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;max-height:34vh;overflow-y:auto;font-size:16px;color:#ddd;white-space:pre-line}
+#kiosk .read b{display:block;color:#fff;margin:10px 0 2px}#kiosk .read b:first-child{margin-top:0}
+#kiosk .tick{display:flex;gap:14px;align-items:center;background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:15px 16px;cursor:pointer}
+#kiosk .tick input{width:28px;height:28px;flex:none;accent-color:#fff;margin:0}
+#kiosk .cam{width:min(300px,42vh,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#1a1a1a;margin:4px auto;display:grid;place-items:center;color:#8d8d8d}
+#kiosk .cam video,#kiosk .cam img{width:100%;height:100%;object-fit:cover}#kiosk .cam video{transform:scaleX(-1)}
+#kiosk .cam svg{width:46%}
+#kiosk .screen.ok{background:var(--ok)}#kiosk .screen.desk{background:var(--desk)}
+#kiosk .ok p,#kiosk .desk p{color:#fff}
+#kiosk .mark{width:clamp(110px,24vh,190px)}
+#kiosk .steps{font-size:14px;color:#b5b5b5}
+#kiosk .price{font-size:clamp(76px,22vw,150px);line-height:.95;letter-spacing:-.05em;font-weight:800;margin:4px 0 6px;font-variant-numeric:tabular-nums}
+#kiosk .big{font-size:clamp(20px,5vw,28px);line-height:1.25;color:#fff;font-weight:700}
+#kiosk .card{width:clamp(120px,34vw,190px);margin:14px 0 4px}
+@media(prefers-reduced-motion:no-preference){#kiosk .card path{animation:tap 1.6s ease-in-out infinite}@keyframes tap{50%{opacity:.45}}}
+@media(max-height:640px){#kiosk .screen{padding-block:12px}#kiosk .in{gap:8px}#kiosk button{min-height:50px}}
+@media(prefers-reduced-motion:no-preference){#kiosk .in{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
