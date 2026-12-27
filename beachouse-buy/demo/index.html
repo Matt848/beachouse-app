@@ -369,6 +369,8 @@ async function handleBuy(request, env) {
   return o ? step(env, o) : json({ error: 'expired' }, 400);
 }
 
+const FILES = {};
+
 
 // A pretend Mindbody and a pretend card reader with made-up people, for the demo and the tests. Nothing here reaches the real ones.
 function pretendMindbody() {

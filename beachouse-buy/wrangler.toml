@@ -14,7 +14,7 @@ MB_SERVICE_ID = "100333"
 MB_LOCATION_ID = "98"
 READER = "square"
 # SQUARE_APP_ID, SQUARE_LOCATION_ID, BUY_URL and MB_PAY_METHOD_ID go here too
-# [[d1_databases]]
-# binding = "BUY_DB"
-# database_name = "beachouse-buy"
-# database_id = ""
+[[d1_databases]]
+binding = "BUY_DB"
+database_name = "beachouse-buy"
+database_id = "dc6c2663-d005-4e1c-a5bb-8544bf646a60"

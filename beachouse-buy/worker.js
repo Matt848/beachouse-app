@@ -278,10 +278,14 @@ export async function handleBuy(request, env) {
   return o ? step(env, o) : json({ error: 'expired' }, 400);
 }
 
+const FILES = {};
+
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname.startsWith('/api/buy')) { try { return await handleBuy(request, env); } catch (e) { console.log('buy', e && e.message); return json({ error: 'server' }, 500); } }
-    return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    const path = new URL(request.url).pathname, file = FILES[path === '/' ? '/index.html' : path];   // the one-file version made by build-worker.mjs
+    return file ? new Response(file[1], { headers: { 'content-type': file[0], 'cache-control': 'no-cache', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' } }) : new Response('Not found', { status: 404 });
   },
   scheduled: (event, env, ctx) => ctx.waitUntil(tidy(env))
 };

@@ -111,3 +111,7 @@ test('Square down: keeps waiting. Paid after walking away: still saved. Never pa
   const u = sq(), p = await u.ask('order', sam); await u.ask('pay', p); const r = [...u.env.STORE.orders.values()][0]; r.at -= 600; await tidy(u.env); assert.equal(r.step, 'paying'); r.at -= 3600; await tidy(u.env); assert.equal(r.step, 'ended');
 });
 test('Square: the setup check, and nothing works with a setting missing', async () => { const t = sq(); assert.deepEqual((await t.ask('check')).reader, { label: 'Beachouse', online: true }); delete t.env.BUY_URL; assert.equal((await t.raw('price')).status, 503); });
+test('the one-file version serves the same screens, and nothing else', async () => {
+  const { default: w } = await import('../dist/worker.js'); const get = (p) => w.fetch(new Request('https://buy.test' + p), {});
+  for (const f of ['index.html', 'style.css', 'app.js', 'words.js']) assert.equal(await (await get('/' + f)).text(), fs.readFileSync(new URL('../www/' + f, import.meta.url), 'utf8')); assert.match(await (await get('/?data=x')).text(), /kiosk/); assert.equal((await get('/worker.js')).status, 404); assert.equal((await w.fetch(new Request('https://buy.test/api/buy/price', { method: 'POST' }), {})).status, 503);
+});
