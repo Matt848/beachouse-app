@@ -191,10 +191,13 @@ async function priceNow(env) {
   const s = r.ok && (r.data.Services || []).find((x) => String(x.Id) === String(env.MB_SERVICE_ID)), p = s && Number(s.OnlinePrice ?? s.Price);
   return p > 0 ? p : null;
 }
+// Mindbody sends the waiver's bullets, curly quotes and degree signs as HTML codes. A code that isn't known stays as it came.
+const LETTERS = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", bull: '\u2022', middot: '\u00b7', deg: '\u00b0', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c', ndash: '\u2013', mdash: '\u2014', hellip: '\u2026' };
+const letter = (all, code) => { if (code[0] !== '#') return LETTERS[code] || all; const n = /^#x/i.test(code) ? parseInt(code.slice(2), 16) : Number(code.slice(1)); return n > 31 && n < 0x110000 ? String.fromCodePoint(n) : all; };
 async function waiver(env) {
   const r = await mb(env, '/site/liabilitywaiver');   // NOT SEEN YET: the exact shape of the real answer, so both forms are read
   const d = r.ok ? r.data : {}, w = d.LiabilityWaiver && typeof d.LiabilityWaiver === 'object' ? d.LiabilityWaiver : d;
-  const text = String(w.LiabilityWaiver || w.Text || w.Content || '').replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').trim();
+  const text = String(w.LiabilityWaiver || w.Text || w.Content || '').replace(/<(br|\/p|\/li|\/h\d)[^>]*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&(#x?[\da-f]+|\w+);/gi, letter).trim();
   return text ? { text, version: w.ModifiedDateTime || '' } : null;
 }
 

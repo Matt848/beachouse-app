@@ -7,6 +7,9 @@ function setup(desk = false) {
   return { m, reader, env, raw, ask: async (...a) => (await raw(...a)).json() };
 }
 const sam = { firstName: 'Sam', lastName: 'New', email: 'Sam@Example.com', agreed: true, waiverVersion: '2026-12-01T00:00:00Z', photo: 'data:image/jpeg;base64,' + 'A'.repeat(2000) };
+test('the waiver reads as words, not codes', async () => { const t = setup(), real = t.env.FETCH;
+  t.env.FETCH = async (u, o) => String(u).includes('liabilitywaiver') ? new Response(JSON.stringify({ LiabilityWaiver: '<p>&bull; Owner&rsquo;s dog</p><p>38&deg; &#39;ok&#39; &amp;&nbsp;so on &huh;</p>', ModifiedDateTime: 'x' })) : real(u, o);
+  assert.equal((await t.ask('price')).waiver.text, "\u2022 Owner\u2019s dog\n38\u00b0 'ok' & so on &huh;"); });
 test('price and waiver come from Mindbody', async () => { const t = setup(); const p = await t.ask('price'); assert.equal(p.price, 45); assert.match(p.waiver.text, /word for word/); });
 test('new person: profile, waiver, photo, one charge, one sale, entry used, welcome', async () => {
   const t = setup(), o = await t.ask('order', sam), c = t.m.clients.at(-1); assert.equal(o.result, 'pay'); assert.equal(o.photoSaved, true); assert.equal(c.Email, 'sam@example.com'); assert.ok(c.LiabilityRelease); assert.ok(c.PhotoUrl); assert.equal(t.m.sales.length, 0);
