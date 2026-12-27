@@ -29,7 +29,9 @@ const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width 
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
   g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
 const words = WORDS;
-startBuy({ api, words, madeUpPhoto, deskPollMs: 1500, square: (link) => codeSquare(new URL(link, location.href).href), demoPay: paidUp,
+const app = startBuy({ api, words, madeUpPhoto, deskPollMs: 1500, square: (link) => codeSquare(new URL(link, location.href).href), demoPay: paidUp,
   madeUpCard: { number: '4242 4242 4242 4242', expiry: '12/34', cvv: '123' } });
+// /demo#sam starts with a made-up person's details already in.
+if (location.hash === '#sam') setTimeout(() => app.fill({ firstName: 'Sam', lastName: 'New', email: 'sam@example.com', agreed: true }), 300);
 }
 </script></body></html>
