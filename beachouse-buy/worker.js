@@ -5,7 +5,7 @@
 // SETTINGS
 //   Secrets: MB_API_KEY, MB_STAFF_USERNAME, MB_STAFF_PASSWORD   the Mindbody login this server uses
 //            BUY_KEY    long random text, typed once into the desk device
-//            SIGN_KEY   long random text, signs the short-lived order tickets
+//            SIGN_KEY   optional: long random text that signs the short-lived order tickets. Left out, it's made from the two lines above
 //   Plain:   MB_SITE_ID = 5737058, MB_SERVICE_ID = 100333 (Beachouse Gym | Single Entry), MB_LOCATION_ID = 98 (the one the website sells from)
 //            READER = 'square': an iPhone at the desk takes the tap itself, in Square's own free app, which this app opens with the
 //                     amount filled in. The same setting works on an iPad in a Square Stand. Then also:
@@ -38,7 +38,7 @@ const MAX_PHOTO = 3000000;          // letters of base64, about 2.2 MB. Mindbody
 // ---------- signing ----------
 const enc = new TextEncoder();
 async function hmac(env, text) {
-  const key = await crypto.subtle.importKey('raw', enc.encode(env.SIGN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.SIGN_KEY || 'beachouse-buy:' + env.BUY_KEY + ':' + env.MB_STAFF_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 async function ticket(env, orderId) { const body = orderId + '~' + (Date.now() + 20 * MINUTE * 1000); return body + '.' + await hmac(env, body); }
@@ -265,7 +265,7 @@ async function check(env) {
 const NEEDS = { square: ['MB_PAY_METHOD_ID', 'SQUARE_TOKEN', 'SQUARE_APP_ID', 'SQUARE_LOCATION_ID', 'BUY_URL'], stripe: ['MB_PAY_METHOD_ID', 'STRIPE_KEY', 'STRIPE_READER_ID'] };
 export async function handleBuy(request, env) {
   const route = new URL(request.url).pathname.replace(/^\/api\/buy\/?/, '').replace(/\/$/, '');
-  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'SIGN_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(NEEDS[env.READER] || []).filter((k) => !env.PAY || k === 'MB_PAY_METHOD_ID')].some((k) => !env[k]) || !(env.STORE || env.BUY_DB)) return json({ error: 'not_configured' }, 503);
+  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(NEEDS[env.READER] || []).filter((k) => !env.PAY || k === 'MB_PAY_METHOD_ID')].some((k) => !env[k]) || !(env.STORE || env.BUY_DB)) return json({ error: 'not_configured' }, 503);
   if (!sameText(request.headers.get('x-buy-key') || '', env.BUY_KEY)) return json({ error: 'bad_key' }, 401);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const body = await request.json().catch(() => ({})) || {};

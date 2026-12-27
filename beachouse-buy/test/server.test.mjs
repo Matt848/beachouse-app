@@ -115,3 +115,4 @@ test('the one-file version serves the same screens, and nothing else', async () 
   const { default: w } = await import('../dist/worker.js'); const get = (p) => w.fetch(new Request('https://buy.test' + p), {});
   for (const f of ['index.html', 'style.css', 'app.js', 'words.js']) assert.equal(await (await get('/' + f)).text(), fs.readFileSync(new URL('../www/' + f, import.meta.url), 'utf8')); assert.match(await (await get('/?data=x')).text(), /kiosk/); assert.equal((await get('/worker.js')).status, 404); assert.equal((await w.fetch(new Request('https://buy.test/api/buy/price', { method: 'POST' }), {})).status, 503);
 });
+test('works with no SIGN_KEY, and tickets still can’t be made up', async () => { const t = setup(true); delete t.env.SIGN_KEY; const o = await t.ask('order', sam); assert.equal((await t.ask('pay', o)).state, 'waiting'); assert.equal((await t.ask('pay', { ticket: o.ticket.slice(0, -2) + 'zz' })).error, 'expired'); });
