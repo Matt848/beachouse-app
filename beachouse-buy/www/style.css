@@ -34,3 +34,4 @@
 @media(max-height:640px){#kiosk .screen{padding-block:12px}#kiosk .in{gap:8px}#kiosk button{min-height:50px}}
 @media(prefers-reduced-motion:no-preference){#kiosk .in{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
 #kiosk .name{background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;overflow-wrap:anywhere}
+#kiosk .scan{background:#fff;border-radius:18px;padding:22px;width:min(320px,40vh,100%);aspect-ratio:1;margin:4px auto}#kiosk .scan svg{display:block;width:100%;height:100%}

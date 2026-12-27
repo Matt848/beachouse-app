@@ -1,4 +1,4 @@
-// Cloudflare Worker for the Beachouse buy app (planned name "beachouse-buy"). NOT LIVE YET.
+// Cloudflare Worker for the Beachouse buy app (planned name "beachouse-buy"). It can't sell until its keys are in.
 // Sells one thing at the desk: a single entry. Buy now > name and email > photo > pay > welcome.
 // The face check-in app is separate, with its own server. This one doesn't touch it.
 //
@@ -11,13 +11,16 @@
 //                     amount filled in. The same setting works on an iPad in a Square Stand. Then also:
 //                       SQUARE_APP_ID, SQUARE_LOCATION_ID, BUY_URL = this app's own address, exactly as typed into Square's developer page,
 //                       MB_PAY_METHOD_ID, and the secret SQUARE_TOKEN = it only ever reads payments and orders
-//                     'mindbody': the desk's own reader. Reception rings up the sale in Mindbody and this app sees it arrive
+//                     'mindbody' (the one in use): everything is paid through Mindbody. The pay screen gives three ways and the app sees
+//                     the sale arrive: scan a code and use Apple Pay or Google Pay on your own phone, type a card, or tap on the desk's
+//                     own reader, which reception starts in Mindbody
 //                     'stripe': a separate Stripe reader that this server starts by itself. Then also:
 //                       STRIPE_READER_ID (starts tmr_), MB_PAY_METHOD_ID = the Mindbody payment type those sales are recorded under,
 //                       and the secret STRIPE_KEY = a restricted Stripe key: write on Payment Intents and Terminal, nothing else
 //   D1 binding: BUY_DB (Mindbody login token, orders). Tables are in schema.sql
 //   Cron: every 5 minutes, tidies up payments nobody finished
-//   Every way, the card goes to Square, Mindbody or Stripe. This server never sees a card number.
+//   Taps, Apple Pay and Google Pay: this server never sees a card number. A typed card passes through to Mindbody, the same way the
+//   website's checkout does it, and is never stored or written to a log.
 //
 // ADDRESSES (all POST /api/buy/... with the header x-buy-key)
 //   price   { price, waiver }                                  read live from Mindbody
@@ -27,7 +30,12 @@
 //                                or, with Square, { state: 'waiting', open, ref }: open is the link that opens Square
 //   paid    { ticket, txn? } > { state: 'waiting' | 'declined' | 'welcome' | 'paid_see_reception' }
 //   cancel  { ticket } > { state: 'cancelled' } or, if a card was already on the reader, the same answer as paid
+//   card    { ticket, number, expiry, cvv, name } > the same answers as paid, or 'unsure', or { error: 'bad_card' } with nothing charged
 //   check   for the setup screen: is each part connected?
+// FOR THE CUSTOMER'S OWN PHONE (no key; the signed code in the address only lets them pay for that one order, for 20 minutes)
+//   GET  /pay?o=CODE           the page with the Apple Pay or Google Pay button
+//   POST /pay/start            { o, method } > { go: Mindbody's own payment page } or { state: 'paid' }
+//   GET  /pay/return?o=CODE&paymentAccessToken=...   where Mindbody's page sends them back to
 
 const MB_API = 'https://api.mindbodyonline.com/public/v6';
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -42,6 +50,13 @@ async function hmac(env, text) {
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)))].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 async function ticket(env, orderId) { const body = orderId + '~' + (Date.now() + 20 * MINUTE * 1000); return body + '.' + await hmac(env, body); }
+// The phone's code is short, so the square to scan stays easy to read. It's signed with other words, so it never works as the desk's ticket.
+async function phoneCode(env, orderId) { const body = orderId.replace(/-/g, '') + '~' + Math.floor(Date.now() / 1000 + 20 * MINUTE).toString(36); return body + '.' + (await hmac(env, 'phone:' + body)).slice(0, 32); }
+async function readPhoneCode(env, c, late = 0) {
+  const m = /^(([0-9a-f]{32})~([0-9a-z]{1,12}))\.([0-9a-f]{32})$/.exec(String(c || '')); if (!m) return null; const [, body, id, until, sig] = m;
+  if (!sameText(sig, (await hmac(env, 'phone:' + body)).slice(0, 32)) || sec() >= parseInt(until, 36) + late) return null;
+  return id.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
 async function readTicket(env, t) {
   const [body, sig] = String(t || '').split('.');
   if (!body || !sameText(sig, await hmac(env, body))) return null;
@@ -99,13 +114,14 @@ export function stripeReader(env) {
     about: async () => { const r = await call(reader); return { label: r.label || '', online: r.status === 'online' }; } };
 }
 
-// ---------- the desk's own Mindbody card reader ----------
+// ---------- paid through Mindbody: on their phone, with a typed card, or on the desk's own reader ----------
+// However it's paid, the entry lands on the person's profile, and that's what the desk screen waits for.
 // Only Mindbody's checkout screen can start that reader (its developer documentation has no call for it, checked 28 Dec 2026).
 // So reception rings up the single entry there, and this server watches the person's profile until the entry appears.
 export function mindbodyReader(env) {
   const entries = async (client) => { const r = await mb(env, '/client/clientservices' + query({ clientId: client, limit: 200, showActiveOnly: false })); return r.ok ? r.data.ClientServices || [] : null; };
   const status = async (after, o) => { const all = await entries(o.client); return all && all.some((s) => String(s.ProductId) === String(env.MB_SERVICE_ID) && Number(s.Id) > Number(after)) ? 'paid' : 'waiting'; };
-  return { desk: true, status, ask: async () => true, about: async () => ({ label: 'Mindbody', online: true }),
+  return { desk: true, late: 20 * MINUTE, status, ask: async () => true, about: async () => ({ label: 'Mindbody', online: true }),
     // Remembers the newest thing on the profile, so an entry they bought last week never counts as today's.
     create: async (o) => { const all = await entries(o.client); if (!all) throw new Error('mindbody'); return String(all.reduce((m, s) => Math.max(m, Number(s.Id) || 0), 0)); },
     cancel: async (after, o) => (await status(after, o)) === 'paid' ? 'paid' : 'cancelled' };
@@ -163,7 +179,7 @@ async function mb(env, path, body) {
     if (r.status === 401 && attempt === 0) continue;
     const data = await r.json().catch(() => ({})); if (r.ok) return { ok: true, data };
     const e = data.Error || {}; console.log('mb', path.split('?')[0], r.status, e.Code || '');   // never the address: it can hold an email
-    return { ok: false, code: e.Code || String(r.status), message: e.Message || '' };
+    return { ok: false, status: r.status, code: e.Code || String(r.status), message: e.Message || '' };
   }
   return { ok: false, code: 'login' };
 }
@@ -216,7 +232,7 @@ async function order(env, body) {
   const o = { id: orderId, client: String(id), cents: Math.round(price * 100) }; await store(env).add(o);
   // The desk's sale can come at any moment from here, so the profile is looked at before the screen says to pay.
   if (card(env).desk) { let mark; try { mark = await card(env).create(o); } catch { return reception('mindbody down'); } await store(env).setPay(orderId, mark); }
-  return json({ result: 'pay', how: card(env).desk ? 'desk' : card(env).phone ? 'phone' : 'reader', price, photoSaved, ticket: await ticket(env, orderId) });
+  return json({ result: 'pay', how: card(env).desk ? 'desk' : card(env).phone ? 'phone' : 'reader', price, photoSaved, ticket: await ticket(env, orderId), ...(card(env).desk ? { link: '/pay?o=' + await phoneCode(env, orderId) } : {}) });
 }
 
 // ---------- paying. Each order can be charged once and recorded once ----------
@@ -229,7 +245,8 @@ async function pay(env, o) {
 async function paid(env, o) {
   if (o.step === 'new') return json({ error: 'not_started' }, 400);
   if (o.step === 'paying') { const now = await card(env).status(o.pay_id, o); if (now !== 'paid') return json({ state: now }); return json({ state: await record(env, o, true) }); }
-  return json({ state: o.step === 'done' ? 'welcome' : o.step === 'saving' && o.at > sec() - SAVING_LIMIT ? 'waiting' : 'paid_see_reception' });
+  if (o.step === 'charging') return json({ state: o.at > sec() - SAVING_LIMIT ? 'waiting' : 'unsure' });
+  return json({ state: o.step === 'done' ? 'welcome' : o.step === 'ended' ? 'cancelled' : o.step === 'saving' && o.at > sec() - SAVING_LIMIT ? 'waiting' : 'paid_see_reception' });
 }
 // Only ever called once the money has gone through.
 async function record(env, o, cameIn) {
@@ -250,6 +267,94 @@ async function cancel(env, o) {
   if (o.step !== 'paying') return paid(env, o);
   const now = await card(env).cancel(o.pay_id, o); return now === 'paid' ? paid(env, o) : json({ state: now === 'declined' ? 'cancelled' : now });
 }
+// ---------- a typed card, sent straight on to Mindbody ----------
+const digits = (v) => String(v || '').replace(/\D/g, '');
+const luhn = (n) => { let sum = 0; for (let i = 0; i < n.length; i++) { let d = Number(n[n.length - 1 - i]); if (i % 2) { d *= 2; if (d > 9) d -= 9; } sum += d; } return sum % 10 === 0; };
+function readCard(b) {
+  const number = digits(b.number), when = digits(b.expiry), month = when.slice(0, 2), year = '20' + when.slice(-2), cvv = digits(b.cvv), name = text(b.name, 60);
+  const last = new Date(Date.UTC(Number(year), Number(month), 1)).getTime() + 14 * 3600000;
+  if (number.length < 13 || number.length > 19 || !luhn(number) || when.length !== 4 || !/^(0[1-9]|1[0-2])$/.test(month) || last < Date.now() || cvv.length < 3 || cvv.length > 4 || !name) return null;
+  return { CreditCardNumber: number, ExpMonth: month, ExpYear: year, CVV: cvv, BillingName: name, SaveInfo: false };
+}
+const entry = (env) => [{ Item: { Type: 'Service', Metadata: { Id: Number(env.MB_SERVICE_ID) } }, Quantity: 1 }];
+async function typed(env, o, body) {
+  if (!card(env).desk) return json({ error: 'not_found' }, 404);
+  const c = readCard(body); if (!c) return json({ error: 'bad_card' }, 400);
+  if (o.step !== 'paying' || await card(env).status(o.pay_id, o) === 'paid') return paid(env, o);
+  if (!await store(env).move(o.id, 'paying', 'charging')) return json({ state: 'waiting' });   // only one charge at a time
+  const sale = await mb(env, '/sale/checkoutshoppingcart', { ClientId: o.client, LocationId: Number(env.MB_LOCATION_ID), Test: false, InStore: false, SendEmail: true, Items: entry(env), Payments: [{ Type: 'CreditCard', Metadata: { Amount: o.cents / 100, ...c } }] });
+  // A plain no from Mindbody is a no. Anything else might have charged the card, so the profile is asked, and it's never called "not charged".
+  const no = !sale.ok && (sale.code === 'login' || (sale.status >= 400 && sale.status < 500));
+  if (!sale.ok && !no && await card(env).status(o.pay_id, o) !== 'paid') { console.log('CARD NOT SURE', o.id, o.client); return json({ state: 'unsure' }); }
+  await store(env).move(o.id, 'charging', 'paying'); return json({ state: no ? 'declined' : await record(env, o, true) });
+}
+
+// ---------- the customer's own phone: Apple Pay or Google Pay on Mindbody's own payment page ----------
+const WALLETS = { apple: 'applepay', google: 'googlepay' };
+function firstLink(o) { let got = null; (function walk(x) { if (got || !x || typeof x !== 'object') return; for (const [k, v] of Object.entries(x)) { if (typeof v === 'string' && /^https:\/\//.test(v) && /url|redirect|link/i.test(k)) { got = v; return; } walk(v); } })(o); return got; }
+async function phoneStart(request, env, body) {
+  const id = await readPhoneCode(env, body.o), o = id && await store(env).get(id), want = WALLETS[body.method];
+  if (!o || !want || !card(env).desk) return json({ state: 'expired' }, 400);
+  if (o.step === 'done' || o.step === 'saving' || (o.step === 'paying' && await card(env).status(o.pay_id, o) === 'paid')) return json({ state: 'paid' });
+  if (o.step !== 'paying') return json({ state: 'expired' }, 400);
+  const ways = await mb(env, '/sale/alternativepaymentmethods?ClientId=' + encodeURIComponent(o.client)); if (!ways.ok) return json({ state: 'down' }, 502);
+  const list = Array.isArray(ways.data) ? ways.data : ways.data.AlternativePaymentMethods || ways.data.PaymentMethods || [];
+  const way = list.find((m) => String(m.Name || m.DisplayName || m.Type || '').toLowerCase().replace(/[^a-z]/g, '').includes(want)); if (!way) return json({ state: 'off' });
+  const go = await mb(env, '/sale/initiatecheckoutshoppingcart', { ClientId: o.client, LocationId: Number(env.MB_LOCATION_ID), Test: false, InStore: false, EnforceSoldOnline: true, SendEmail: true, Items: entry(env),
+    Payments: [{ PaymentMethodId: way.Id ?? way.PaymentMethodId, Amount: o.cents / 100 }], PaymentAuthenticationCallbackUrl: new URL(request.url).origin + '/pay/return?o=' + encodeURIComponent(body.o) });
+  const link = go.ok && firstLink(go.data); return link ? json({ go: link }) : json({ state: 'down' }, 502);
+}
+async function phoneReturn(url, env) {
+  // An hour's grace: they may have started just before the code ran out, and the money may already have moved.
+  const id = await readPhoneCode(env, url.searchParams.get('o'), 60 * MINUTE), o = id && await store(env).get(id); if (!o) return 'expired';
+  const access = ['paymentAccessToken', 'AccessToken', 'accessToken', 'access_token'].map((k) => url.searchParams.get(k)).find(Boolean);
+  const there = async () => o.step === 'done' || o.step === 'saving' || await card(env).status(o.pay_id, o) === 'paid';
+  if (!access) return await there() ? 'paid' : 'stopped';
+  for (let i = 0; i < 12; i++) {   // the page can send them back a few seconds before Mindbody has the money
+    const r = await mb(env, '/sale/completecheckoutshoppingcart', { ClientId: o.client, AccessToken: access, Test: false }); if (r.ok) return 'paid';
+    if (/already (been )?(processed|completed)/i.test(r.message || '')) return 'paid';
+    if (!/not succeeded yet|UnsuccessfulPaymentStatus|already in progress/i.test((r.message || '') + r.code)) break;
+    await new Promise((ok) => setTimeout(ok, env.RETRY_MS ?? 3000));
+  }
+  if (await there()) return 'paid'; console.log('PHONE PAYMENT NOT SURE', o.id, o.client); return 'unsure';
+}
+const PHONE_WORDS = { paid: ['ok', 'You\u2019ve paid', 'Look at the screen at the desk. It lets you in. If it has gone back to the start, show this to reception.'],
+  stopped: ['', 'That didn\u2019t finish', 'You can try again, or type your card on the screen at the desk.'],
+  unsure: ['desk', 'Please see reception', 'We can\u2019t tell yet if that payment went through. Don\u2019t pay again until reception has checked.'],
+  expired: ['desk', 'This code has run out', 'Start again on the screen at the desk.'] };
+export const PHONE_CSS = "*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;background:#000;color:#fff;font:18px/1.45 'Helvetica Neue',Helvetica,Arial,sans-serif;padding:24px 20px;display:flex;flex-direction:column}body.ok{background:#0f8a43}body.desk{background:#333}b.brand{letter-spacing:.3em;font-size:14px}main{margin:auto 0;display:flex;flex-direction:column;gap:12px}h1{font-size:34px;line-height:1.1;margin:0}strong{font-size:88px;line-height:1;letter-spacing:-.05em}p{margin:0;color:#ddd}.ok p,.desk p{color:#fff}button{font:inherit;font-weight:700;border:0;border-radius:14px;min-height:60px;padding:14px;width:100%;background:#fff;color:#000}button:disabled{opacity:.45}[hidden]{display:none!important}";
+const html = (inner, look = '', script = '') => new Response(`<!DOCTYPE html><html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Beachouse single entry</title><style>${PHONE_CSS}</style></head><body class="${look}"><b class="brand">BEACHOUSE</b><main>${inner}</main>${script ? '<script>' + script + '</script>' : ''}</body></html>`,
+  { headers: { 'content-type': 'text/html;charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY', 'x-content-type-options': 'nosniff' } });
+const phoneEnd = (what, again = '') => { const [look, head, words] = PHONE_WORDS[what]; return html(`<h1>${head}</h1><p>${words}</p>${again}`, look); };
+// An iPhone is offered Apple Pay, an Android phone Google Pay, and anything else both.
+export const PHONE_SCRIPT = `const ua=navigator.userAgent,show=/Android/.test(ua)?['google']:/iPhone|iPad|Macintosh/.test(ua)?['apple']:['apple','google'],all=[...document.querySelectorAll('button')],msg=document.getElementById('msg');all.forEach(b=>{b.hidden=!show.includes(b.dataset.m);b.onclick=async()=>{all.forEach(x=>x.disabled=true);msg.textContent='Opening the payment page';let r;try{r=await(await fetch(START,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({o:new URLSearchParams(location.search).get('o'),method:b.dataset.m})})).json()}catch{r={}}
+if(r.go)return location.href=r.go;msg.textContent=r.state==='paid'?'This is already paid. Look at the screen at the desk.':r.state==='expired'?'This code has run out. Start again on the screen at the desk.':'That isn\u2019t working right now. You haven\u2019t been charged. Type your card on the screen at the desk, or see reception.';if(r.state!=='paid'&&r.state!=='expired')all.forEach(x=>x.disabled=false)}});addEventListener('pageshow',e=>{if(e.persisted)location.reload()});`;
+const payPage = (price, start) => html(`<h1>Single entry</h1><strong>${price}</strong><button type="button" data-m="apple">Pay with Apple Pay</button><button type="button" data-m="google">Pay with Google Pay</button><p id="msg" role="status"></p>`, '', PHONE_SCRIPT.replace('START', JSON.stringify(start)));
+export async function handlePhone(request, env) {
+  const url = new URL(request.url), path = url.pathname;
+  if (path === '/pay/start' && request.method === 'POST') return phoneStart(request, env, await request.json().catch(() => ({})) || {});
+  if (path === '/pay/return') { const what = await phoneReturn(url, env); return phoneEnd(what, what === 'stopped' ? `<button type="button" onclick="location.href='/pay?o=${encodeURIComponent(url.searchParams.get('o'))}'">Try again</button>` : ''); }
+  if (path !== '/pay') return new Response('Not found', { status: 404 });
+  const id = await readPhoneCode(env, url.searchParams.get('o')), o = id && await store(env).get(id); if (!o) return phoneEnd('expired');
+  if (o.step === 'done' || o.step === 'saving') return phoneEnd('paid');
+  return o.step === 'paying' ? payPage('$' + (o.cents % 100 ? (o.cents / 100).toFixed(2) : o.cents / 100), '/pay/start') : phoneEnd(o.step === 'charging' ? 'unsure' : 'expired');
+}
+
+// ---------- the owners' demo: a phone can scan and "pay", and the iPad sees it. Only a random code is kept, for 20 minutes ----------
+async function demo(request, env) {
+  const url = new URL(request.url), code = url.searchParams.get('o') || '', ok = /^[0-9a-f]{32}$/.test(code), name = 'demo-' + code;
+  if (!ok || !env.BUY_DB) return new Response('Not found', { status: 404 });
+  const run = (sql, ...a) => env.BUY_DB.prepare(sql).bind(...a);
+  if (url.pathname === '/demo/seen') return json({ paid: !!await run('SELECT 1 AS x FROM settings WHERE name = ? AND until > ?', name, sec()).first() });
+  if (url.pathname === '/demo/start' && request.method === 'POST') {
+    await run("DELETE FROM settings WHERE name LIKE 'demo-%' AND until < ?", sec()).run();
+    await run("INSERT OR IGNORE INTO settings (name, value, until) SELECT ?, '', ? WHERE (SELECT COUNT(*) FROM settings WHERE name LIKE 'demo-%') < 500", name, sec() + 20 * MINUTE).run();
+    return json({ go: '/demo/paid?o=' + code });
+  }
+  if (url.pathname === '/demo/paid') return phoneEnd('paid', '<p>Demo: no real payment was made.</p>');
+  return html('<h1>Single entry</h1><strong>$45</strong><button type="button" data-m="apple">Pay with Apple Pay</button><button type="button" data-m="google">Pay with Google Pay</button><p>Demo: no real payment. In the real app, the double click for Apple Pay comes next.</p><p id="msg" role="status"></p>', '', PHONE_SCRIPT.replace('START', JSON.stringify('/demo/start?o=' + code)));
+}
+
 // If the iPad went flat mid-payment: a card that went through is still recorded, and anything else is cancelled.
 export async function tidy(env) {
   for (const o of await store(env).left(sec() - 4 * MINUTE)) {
@@ -263,16 +368,17 @@ async function check(env) {
 }
 
 const NEEDS = { square: ['MB_PAY_METHOD_ID', 'SQUARE_TOKEN', 'SQUARE_APP_ID', 'SQUARE_LOCATION_ID', 'BUY_URL'], stripe: ['MB_PAY_METHOD_ID', 'STRIPE_KEY', 'STRIPE_READER_ID'] };
+const ready = (env) => ['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(NEEDS[env.READER] || []).filter((k) => !env.PAY || k === 'MB_PAY_METHOD_ID')].every((k) => env[k]) && !!(env.STORE || env.BUY_DB);
 export async function handleBuy(request, env) {
   const route = new URL(request.url).pathname.replace(/^\/api\/buy\/?/, '').replace(/\/$/, '');
-  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(NEEDS[env.READER] || []).filter((k) => !env.PAY || k === 'MB_PAY_METHOD_ID')].some((k) => !env[k]) || !(env.STORE || env.BUY_DB)) return json({ error: 'not_configured' }, 503);
+  if (!ready(env)) return json({ error: 'not_configured' }, 503);
   if (!sameText(request.headers.get('x-buy-key') || '', env.BUY_KEY)) return json({ error: 'bad_key' }, 401);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const body = await request.json().catch(() => ({})) || {};
   if (route === 'price') { const [price, w] = await Promise.all([priceNow(env), waiver(env)]); return price && w ? json({ price, waiver: w }) : json({ error: 'mindbody' }, 502); }
   if (route === 'check') return check(env);
   if (route === 'order') return order(env, body);
-  const step = { pay, paid, cancel }[route]; if (!step) return json({ error: 'not_found' }, 404);
+  const step = { pay, paid, cancel, card: (e, o) => typed(e, o, body) }[route]; if (!step) return json({ error: 'not_found' }, 404);
   const id = await readTicket(env, body.ticket), o = id && await store(env).get(id);
   if (o) { o.txn = /^[\w-]{6,192}$/.test(body.txn || '') ? body.txn : ''; o.said = body.said === 'cancelled' ? 'cancelled' : ''; }
   return o ? step(env, o) : json({ error: 'expired' }, 400);
@@ -283,8 +389,11 @@ const FILES = {};
 export default {
   async fetch(request, env) {
     if (new URL(request.url).pathname.startsWith('/api/buy')) { try { return await handleBuy(request, env); } catch (e) { console.log('buy', e && e.message); return json({ error: 'server' }, 500); } }
+    const path = new URL(request.url).pathname;
+    if (path === '/pay' || path.startsWith('/pay/')) { try { return ready(env) ? await handlePhone(request, env) : phoneEnd('expired'); } catch (e) { console.log('phone', e && e.message); return phoneEnd('unsure'); } }
+    if (path.startsWith('/demo/')) return demo(request, env);
     if (env.ASSETS) return env.ASSETS.fetch(request);
-    const path = new URL(request.url).pathname, file = FILES[path === '/' ? '/index.html' : path];   // the one-file version made by build-worker.mjs
+    const file = FILES[path === '/' ? '/index.html' : path];   // the one-file version made by build-worker.mjs
     return file ? new Response(file[1], { headers: { 'content-type': file[0], 'cache-control': 'no-cache', 'x-robots-tag': 'noindex', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' } }) : new Response('Not found', { status: 404 });
   },
   scheduled: (event, env, ctx) => ctx.waitUntil(tidy(env))
