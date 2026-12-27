@@ -68,3 +68,7 @@ test('an answer for somebody else, an unfinished payment or a plain reload never
   for (const d of [{ status: 'error', error_code: 'payment_canceled', state: 'BH-OLD' }, { status: 'ok', transaction_id: 'SQOLD', state: 'BH-OLD' }, { status: 'error', error_code: 'could_not_perform', state: 'BH-1' }, null]) { const { p, sent } = returned(d, () => ({ state: 'waiting' })); await wait(60); assert.equal(p.at(), 'pay'); assert.match(p.text(), /Finish paying in Square/); assert.equal(p.$('[data-do="openpay"]'), null); assert.ok(sent.every(([r, b]) => r === 'paid' && !b.txn)); p.w.close(); }
 });
 test('an old payment left on the phone is dropped', async () => { const { p } = returned(null, () => ({}), { ...KEPT, beachouse_buy_paying: JSON.stringify({ ticket: 't', ref: 'BH-1', firstName: 'Sam', price: 45, at: Date.now() - 3600000 }) }); await p.see('buy'); assert.equal(kept(p), null); p.w.close(); });
+test('the demo for the owners: every step, real camera, welcome, and it never calls out', async () => {
+  const html = fs.readFileSync(new URL('../demo/live.html', import.meta.url), 'utf8'), p = boot(html, '(()=>' + /<script type="module">([\s\S]*?)<\/script>/.exec(html)[1] + ')()', { camera: true, pre: (w) => { w.fetch = () => { throw new Error('called out'); }; } });
+  await p.see('buy'); await details(p); assert.equal(p.$('[data-do="madeup"]'), null); p.press('snap'); p.press('order'); await p.see('pay'); await tap(p); await p.see('welcome'); assert.match(p.text(), /Beachouse, Sam/); p.w.close();
+});

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Beachouse"><meta name="robots" content="noindex">
+<title>Beachouse buy (demo)</title>
+<style>
+{{CSS}}
+:root{color-scheme:only light}html,body{height:100%;margin:0;background:#000}
+body{display:flex;flex-direction:column;font:16px/1.5 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#111}
+.demo{margin:0;background:#fff;color:#111;text-align:center;font-size:14px;font-weight:700;padding:calc(env(safe-area-inset-top) + 6px) 12px 6px}
+main{flex:1;min-height:0;display:flex;position:relative}#kiosk{flex:1}
+#square{position:absolute;inset:0;z-index:4;background:#f4f4f4;display:none;flex-direction:column;justify-content:center;gap:12px;padding:24px;text-align:center}#square.open{display:flex}#square p{margin:0;font-size:18px}#square b{font-size:52px;line-height:1.1}#square button{font:inherit;font-size:19px;font-weight:700;min-height:58px;width:100%;border-radius:12px;border:2px solid #111;background:#111;color:#fff;cursor:pointer}#square button+button{background:#fff;color:#111}
+</style></head>
+<body><p class="demo">Demo: no real payment, nothing is saved</p>
+<main><div id="kiosk"></div>
+<div id="square" role="dialog" aria-label="Pretend card tap"><p>Tap your card to pay</p><b>$45</b><p>Demo: this is where the card gets tapped</p><button type="button" id="sqTap">Demo: tap a card</button><button type="button" id="sqStop">Demo: cancel the payment</button></div></main>
+<script type="module">
+{
+{{CODE}}
+const mindbody = pretendMindbody(), square = pretendSquare(), env = squareEnv(mindbody, square);
+const api = async (route, body) => { const r = await handleBuy(new Request('https://buy.example/api/buy/' + route, { method: 'POST', headers: { 'x-buy-key': 'demo' }, body: JSON.stringify(body || {}) }), env); return r.json(); };
+// A drawn face, so the photo step works where there's no camera.
+const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 720; const g = c.getContext('2d'); const dot = (x, y, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
+  g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
+  g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
+const words = WORDS;
+const sq = document.getElementById('square'); let open = '';
+const start = (d) => {
+  const app = startBuy({ api, words, madeUpPhoto, pollMs: 200, deskPollMs: 400, openPay: (link) => { open = link; sq.classList.add('open'); }, saved: d && d.buy });
+  const done = (answer) => { sq.classList.remove('open'); app.back(answer); };
+  document.getElementById('sqTap').onclick = () => done(square.tap(open)); document.getElementById('sqStop').onclick = () => done(square.stop(open));
+};
+start();
+}
+</script></body></html>
