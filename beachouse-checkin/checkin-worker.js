@@ -98,6 +98,7 @@ async function mb(env, site, path) {
   }
   return null;
 }
+const MAX_IDS = 20;   // Mindbody takes at most 20 client IDs in one request (its release notes, June 2022)
 async function mbClient(env, site, id) {
   const r = await mb(env, site, '/client/clients?' + new URLSearchParams({ 'request.clientIds': id }));
   return r && ((r.Clients || [])[0] || false);          // null = Mindbody down, false = no such member
@@ -167,11 +168,15 @@ export async function handleKiosk(request, env, url) {
 
   if (route === 'members') {
     const agreed = await allOptins(env); const people = new Map();
-    for (let i = 0; i < agreed.length; i += 50) {
-      const q = new URLSearchParams({ 'request.limit': '100' }); agreed.slice(i, i + 50).forEach((a) => q.append('request.clientIds', a.id));
-      const r = await mb(env, site, '/client/clients?' + q);
-      if (!r) return json({ error: 'mindbody_unavailable' }, 502);
-      for (const c of r.Clients || []) people.set(String(c.Id), c);
+    const batches = []; for (let i = 0; i < agreed.length; i += MAX_IDS) batches.push(agreed.slice(i, i + MAX_IDS));
+    if (batches.length) await staffToken(env, site);        // one login before asking side by side
+    for (let i = 0; i < batches.length; i += 5) {
+      const answers = await Promise.all(batches.slice(i, i + 5).map((b) => {
+        const q = new URLSearchParams({ 'request.limit': '100' }); b.forEach((a) => q.append('request.clientIds', a.id));
+        return mb(env, site, '/client/clients?' + q);
+      }));
+      if (answers.some((r) => !r)) return json({ error: 'mindbody_unavailable' }, 502);
+      for (const r of answers) for (const c of r.Clients || []) people.set(String(c.Id), c);
     }
     return json({ members: agreed.filter((a) => people.has(a.id)).map((a) => { const c = people.get(a.id);
       return { id: a.id, name: [c.FirstName, c.LastName].filter(Boolean).join(' '), hasPhoto: !!c.PhotoUrl, agreedAt: a.agreedAt }; }) });
