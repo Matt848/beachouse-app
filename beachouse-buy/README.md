@@ -1,6 +1,6 @@
 # Beachouse buy app
 
-Sells a single entry at the front desk to people without their phone: Buy now, name and email, photo, pay, "Welcome to Beachouse. You may enter." Separate from the face check-in app (`beachouse-checkin`), with its own server. **Not live. Not run against the real Mindbody or a real card yet.**
+Sells a single entry at the front desk to people without their phone: Buy now, name and email, photo, pay, "Welcome to Beachouse. You may enter." Separate from the face check-in app (`beachouse-checkin`), with its own server. **The server is on Cloudflare (`beachouse-buy`) with no keys, so it can't sell yet. Not run against the real Mindbody or a real card yet.**
 
 - `worker.js` the server (planned Cloudflare worker `beachouse-buy`). The top of the file lists its settings and addresses.
 - `www/` the screens. `words.js` holds the terms and privacy policy, copied from beachousebondi.com on 28 Dec 2026.
