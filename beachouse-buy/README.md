@@ -3,7 +3,7 @@
 Sells a single entry at the front desk to people without their phone: Buy now, name and email, photo, pay, "Welcome to Beachouse. You may enter." Separate from the face check-in app (`beachouse-checkin`), with its own server. **Not live. Not run against the real Mindbody or a real card yet.**
 
 - `worker.js` the server (planned Cloudflare worker `beachouse-buy`). The top of the file lists its settings and addresses.
-- `www/` the screens. `words.js` holds the terms and privacy wording, still to be filled in. The app doesn't sell until `ready` is true.
+- `www/` the screens. `words.js` holds the terms and privacy policy, copied from beachousebondi.com on 28 Dec 2026.
 - `demo/` a pretend Mindbody and a pretend card reader. `node build-demo.mjs` puts everything into `demo/index.html`.
 - `test/` `node --test test/server.test.mjs`, and `JSDOM_DIR=/folder/with/jsdom node --test test/screens.test.mjs`.
 
@@ -17,7 +17,7 @@ Sells a single entry at the front desk to people without their phone: Buy now, n
 ## Still to do
 1. In Mindbody: which details a new profile needs (`check` lists them).
 2. The shape of the real waiver answer, and that Add Arrival uses up the single entry.
-3. The real terms and privacy wording.
+3. The worker in Cloudflare: paste `dist/worker.js` (made by `node build-worker.mjs`) into its editor.
 4. A Square account that can take cards: its location ID, an application ID with `BUY_URL` as its web callback, and a token that only reads payments, orders and locations. A Mindbody payment method for these sales.
 5. A D1 database `beachouse-buy` with `schema.sql`, the worker, and its keys.
 6. A real test sale and refund on a test customer.

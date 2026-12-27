@@ -60,7 +60,7 @@ const api = async (route, body) => { const r = await handleBuy(new Request('http
 const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 720; const g = c.getContext('2d'); const dot = (x, y, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
   g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
-const words = { ready: true, terms: 'Your terms from the website will show here.', privacy: 'Your privacy policy from the website will show here.' };
+const words = WORDS;
 const hot = window.claude?.hot;
 const sq = document.getElementById('square'); let open = '';
 const start = (d) => {
