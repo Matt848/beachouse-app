@@ -1,7 +1,7 @@
 // The buy app's screens. Everything someone types is wiped when they finish, start over or walk away.
-function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pretendCard = null, saved = null, pollMs = 1200, onScreen = () => {} }) {
+function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pretendCard = null, saved = null, pollMs = 1200, deskPollMs = 5000, onScreen = () => {} }) {
   const root = document.getElementById('kiosk');
-  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', noCamera: false });
+  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', how: '', noCamera: false });
   let s = blank(), shop = null, now = '', timer = null, poll = null, stream = null, busy = false, visit = 0;
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
@@ -23,7 +23,9 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     read: () => ({ wait: 300, html: `<h1>Waiver, terms and privacy</h1><div class="read" tabindex="0"><b>Waiver</b>${esc(shop.waiver.text)}<b>Terms</b>${esc(words.terms)}<b>Privacy</b>${esc(words.privacy)}</div>${btn('back', 'Back')}` }),
     photo: () => ({ wait: 150, html: `${steps(2)}<h1>Your photo</h1><p>Reception uses it to check it\u2019s you.</p><div class="cam">${s.photo ? `<img src="${esc(s.photo)}" alt="Your photo">` : stream ? '<video autoplay playsinline muted></video>' : person}</div>${note()}${
       s.photo ? btn('order', 'Next') + btn('camera', 'Take it again', 'second') : (stream ? btn('snap', 'Take photo') : btn('camera', 'Open the camera')) + (madeUpPhoto ? btn('madeup', 'Demo: use a made-up photo', 'second') : '') + (s.noCamera && !madeUpPhoto ? btn('order', 'Carry on without a photo', 'second') : '')}${btn('restart', 'Start over', 'quiet')}` }),
-    pay: () => ({ html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : 'Tap your card to pay'}</p>${s.msg ? btn('again', 'Try again') : ''}${pretendCard && !s.msg ? btn('tap', 'Demo: pretend to tap a card') + btn('decline', 'Demo: pretend it\u2019s declined', 'second') : ''}${btn('stop', 'Cancel', 'quiet')}` }),
+    pay: () => s.how === 'desk'
+      ? { html: `${steps(3)}<h1>Pay ${money()} at the desk</h1>${card}<p class="big" role="status">Reception will start the card reader. Then tap your card.</p><p>Your name for reception</p><p class="big name">${esc(s.firstName)} ${esc(s.lastName)}</p>${pretendCard ? btn('tap', 'Demo: reception takes the payment') : ''}${btn('stop', 'Cancel', 'quiet')}` }
+      : { html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : 'Tap your card on the card reader'}</p>${s.msg ? btn('again', 'Try again') : ''}${btn('stop', 'Cancel', 'quiet')}` },
     welcome: () => ({ look: 'ok', wait: 8, html: `${tick}<h1>Welcome to Beachouse, ${esc(s.firstName)}</h1><p class="big">You may enter.</p>` }),
     reception: () => ({ look: 'desk', wait: 45, html: `<h1>Please see reception</h1><p>They\u2019ll finish this with you. You haven\u2019t been charged.</p>${btn('restart', 'Done')}` }),
     paidhelp: () => ({ look: 'desk', wait: 120, html: `<h1>You\u2019ve paid. Please see reception</h1><p>Your card went through, but your entry didn\u2019t save. Don\u2019t pay again.</p>${btn('restart', 'Done')}` }),
@@ -37,7 +39,7 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     refresh(); touch(); onScreen(name);
   }
   const leave = () => now === 'pay' ? stop() : restart();
-  function touch() { clearTimeout(timer); const w = now === 'pay' ? 90 : (SCREENS[now]() || {}).wait; if (w) timer = setTimeout(leave, w * 1000); }
+  function touch() { clearTimeout(timer); const w = now === 'pay' ? (s.how === 'desk' ? 300 : 90) : (SCREENS[now]() || {}).wait; if (w) timer = setTimeout(leave, w * 1000); }
   async function restart() {
     visit++; busy = false; clearTimeout(poll); cameraOff(); s = blank(); const mine = visit;
     if (!words.ready) return show('closed');
@@ -74,8 +76,9 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
   function startPay() { lost = 0; s.msg = ''; show('pay'); ask('pay', { ticket: s.ticket }, '', (r) => { if (r.state) answer(r); else show('unsure'); }); }
   function answer(r) {
     clearTimeout(poll);
-    if (r.state === 'waiting') { lost = 0; poll = setTimeout(check, pollMs); }
-    else if (r.state === 'declined') say('pay', 'That card was declined. You haven\u2019t been charged.');
+    if (r.state === 'waiting') { lost = 0; poll = setTimeout(check, s.how === 'desk' ? deskPollMs : pollMs); }
+    else if (r.state === 'declined') say('pay', 'That didn\u2019t go through. You haven\u2019t been charged.');
+    else if (r.state === 'reader_off') say('pay', 'The card reader isn\u2019t answering. You haven\u2019t been charged.');
     else if (r.state === 'welcome') { show('welcome'); ding(); }
     else if (r.state === 'paid_see_reception') show('paidhelp');
     else if (r.state === 'cancelled') restart();
@@ -88,14 +91,14 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     restart, start: () => show('details'), read: () => show('read'), back: () => show('details'), camera: cameraOn, snap, photo: cameraOn,
     madeup: () => { cameraOff(); s.photo = madeUpPhoto(); show('photo'); },
     order: () => { cameraOff(); ask('order', { firstName: s.firstName, lastName: s.lastName, email: s.email, agreed: s.agreed, waiverVersion: shop.waiver.version, ...(s.photo ? { photo: s.photo } : {}) }, 'One moment', (r) => {
-      if (r.result === 'pay') { s.ticket = r.ticket; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
+      if (r.result === 'pay') { s.ticket = r.ticket; s.how = r.how; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
     again: startPay, stop,
-    tap: () => pretendCard('paid'), decline: () => pretendCard('declined'),
-    test: async () => { const k = $('#key').value.trim(); let r; try { r = await api('price', {}, k); } catch { r = {}; }
-      const bad = r.error === 'bad_key' ? 'That key isn\u2019t right.' : r.error === 'not_configured' ? 'The server isn\u2019t set up yet.' : !r.price ? 'The server didn\u2019t give a price.' : '';
+    tap: () => pretendCard(),
+    test: async () => { const k = $('#key').value.trim(); let r; say('wait', 'Checking'); try { r = await api('check', {}, k); } catch { r = {}; }
+      const bad = r.error === 'bad_key' ? 'That key isn\u2019t right.' : r.error === 'not_configured' ? 'The server isn\u2019t set up yet.' : r.login === undefined ? 'The server didn\u2019t answer.' : !r.login ? 'Mindbody didn\u2019t accept the login.' : !r.price ? 'No price came back from Mindbody.' : !r.waiver ? 'No waiver came back from Mindbody.' : r.needs && r.needs.length ? 'Mindbody also insists on: ' + r.needs.join(', ') + '.' : !r.reader ? 'The card reader isn\u2019t connected.' : !r.reader.online ? 'The card reader is off or has no internet.' : '';
       if (bad) return say('setup', bad); saveKey(k); restart(); }
   };
-  root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; touch(); const act = b.dataset.do; if (act && (!busy || ['restart', 'stop', 'tap', 'decline'].includes(act))) DO[act](); });
+  root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; touch(); const act = b.dataset.do; if (act && (!busy || ['restart', 'stop', 'tap'].includes(act))) DO[act](); });
   root.addEventListener('input', (e) => { const t = e.target; touch(); if (t.id === 'agreed') s.agreed = t.checked; else if (t.id in s) s[t.id] = t.value; refresh(); });
   // Enter moves to the next empty box, then presses the main button.
   root.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return; e.preventDefault();

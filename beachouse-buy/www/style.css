@@ -33,3 +33,4 @@
 @media(prefers-reduced-motion:no-preference){#kiosk .card path{animation:tap 1.6s ease-in-out infinite}@keyframes tap{50%{opacity:.45}}}
 @media(max-height:640px){#kiosk .screen{padding-block:12px}#kiosk .in{gap:8px}#kiosk button{min-height:50px}}
 @media(prefers-reduced-motion:no-preference){#kiosk .in{animation:in .16s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+#kiosk .name{background:var(--box);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;overflow-wrap:anywhere}

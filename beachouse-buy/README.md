@@ -7,11 +7,16 @@ Sells a single entry at the front desk to people without their phone: Buy now, n
 - `demo/` a pretend Mindbody and a pretend card reader. `node build-demo.mjs` puts everything into `demo/index.html`.
 - `test/` `node --test test/server.test.mjs`, and `JSDOM_DIR=/folder/with/jsdom node --test test/screens.test.mjs`.
 
+## Taking the card
+`READER` picks one of two ways. Both are tested with pretend readers only.
+- `mindbody` (default): the desk's own Mindbody reader. Only Mindbody's Point of Sale can start it, so reception rings up the single entry there. This server checks the person's profile every 5 seconds, for up to 5 minutes, and says welcome once the new entry appears. About 12 to 60 Mindbody requests a sale.
+- `stripe`: a separate Stripe S700 or S710 that this server starts by itself (Stripe Terminal, server-driven). One payment for each order, used again after a decline.
+
 ## Still to do
-1. The card. `PAY` in `worker.js` has no real reader yet. Tap to Pay on iPhone needs a native app and Apple's Tap to Pay entitlement (organization account, asked for by the Account Holder), and TestFlight and the App Store both need the distribution kind. A Stripe S700 or S710 reader beside an iPad works from this web app with no native code.
-2. In Mindbody: the payment type that desk card sales are recorded under, and which details a new profile needs.
-3. The shape of the real waiver answer, and that Add Arrival uses up the single entry.
-4. The real terms and privacy wording.
+1. In Mindbody: which details a new profile needs (`check` lists them).
+2. The shape of the real waiver answer, and that Add Arrival uses up the single entry.
+3. The real terms and privacy wording.
+4. A D1 database `beachouse-buy` with `schema.sql`, the worker, and its keys.
 5. A real test sale and refund on a test customer.
 
 ## Undo

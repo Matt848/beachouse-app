@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Beachouse buy app demo</title>
-<meta name="claude:search" content="Working demo of the Beachouse buy app for the front desk, in black and white. Sells a $45 single entry: Buy now, name and email, photo, tap a card, then Welcome to Beachouse, you may enter. Made-up people and a pretend card only. Also holds the plan: how card payment can work, where the buy app and the separate face check-in app are built, and what is left before Apple. Also called a kiosk, point of sale or reception app.">
+<meta name="claude:search" content="Working demo of the Beachouse buy app for the front desk, in black and white. Sells a $45 single entry: Buy now, name and email, photo, pay at the desk on the gym's Mindbody card reader, then Welcome to Beachouse, you may enter. Made-up people and no real payment. Also holds the plan: how the card reader works, where the buy app and the separate face check-in app are built, and what is left to do. Also called a kiosk, point of sale or reception app.">
 <style>
 {{CSS}}
 :root{color-scheme:only light}
@@ -31,43 +31,43 @@ aside .pick{display:block;width:100%;text-align:left;font-weight:400;margin:0 0 
 <p><b>How it works.</b> Single entry, $45. Buy now, then name and email, then a photo, then they tap a card. After that it says "Welcome to Beachouse. You may enter."</p>
 <h3>Two separate apps</h3>
 <ul><li><b>Check-in:</b> the face app. It has its own code, server and App Store listing, and this doesn't touch it.</li>
-<li><b>Buy:</b> this one. It gets its own code, server and App Store listing, under your Beachouse accounts.</li></ul>
+<li><b>Buy:</b> this one. It has its own code and server, under your Beachouse accounts, and runs from the iPad's Home Screen.</li></ul>
 <h3>Taking the card</h3>
-<p>Your website takes Apple Pay on the buyer's own phone, so it doesn't work for somebody without one. Two ways do:</p>
-<ul><li><b>Tap on an iPhone:</b> they tap their card on the desk iPhone itself. It needs Apple's permission first, and it doesn't work on an iPad. About $0.99 a sale with Stripe for an Australian card.</li>
-<li><b>Tap on a card reader:</b> a Stripe reader sits next to an iPad. The reader is $449 plus GST, then about $0.84 a sale.</li></ul>
-<p>Mindbody's own tap to pay works in Australia, but only inside its Business app with staff pressing the buttons. This app can't open it. (Prices from Stripe's and Mindbody's own pages, 28 Dec 2026.)</p>
+<p>This uses the Mindbody card reader you already have. Mindbody only lets its own checkout screen start that reader, so reception does that part:</p>
+<ol><li>The iPad shows the person's name and "Pay $45 at the desk".</li><li>In Mindbody, open Point of Sale and pick that person.</li><li>Add Single Entry, click Card Reader, then Next.</li><li>They tap their card. Click Complete Sale.</li></ol>
+<p>The iPad sees the sale arrive in Mindbody and changes to "Welcome to Beachouse" by itself. It works with any way they pay at the desk, cash included.</p>
+<p><b>With no staff step at all:</b> a separate Stripe reader, $449 plus GST and about $0.84 a sale, can light up by itself. That version is built too and can be switched on later. (Prices from Stripe's Australian page, 28 Dec 2026.)</p>
 <h3>What it does in Mindbody</h3>
 <ul><li>Asks for the least Mindbody allows: first name, last name and email. If your Mindbody settings insist on more, like a mobile, that box has to be added.</li>
-<li>Makes the profile and saves the photo before the card is tapped, so a problem there never costs anyone money.</li>
-<li>Records the $45 sale, emails the receipt and uses the entry straight away, so it can't be used twice.</li>
+<li>Makes the profile and saves the photo before they pay, so a problem there never costs anyone money.</li>
+<li>Uses the entry as soon as it's paid, so it can't be used twice.</li>
 <li>If they've been before, the entry goes on their old profile and nothing else on it changes.</li></ul>
 <h3>One thing I added</h3>
 <p>A box for "I'm 16 or over and I agree to the waiver, terms and privacy policy", on the name and email screen. Your join page asks for the same, and without it people would train with no waiver.</p>
 <h3>If something goes wrong</h3>
-<ul><li><b>Card declined:</b> it says so and offers another try.</li><li><b>Paid, but Mindbody didn't save it:</b> it says "You've paid. Please see reception" and never charges twice.</li><li><b>They walk away:</b> the payment is cancelled and everything they typed is wiped.</li></ul>
-<h3>Not tested yet</h3><p>It hasn't run against the real Mindbody, with a real card, or on a real iPhone or iPad.</p>
+<ul><li><b>Card declined:</b> reception sees it in Mindbody and tries another card. The iPad keeps waiting for 5 minutes.</li><li><b>They walk away:</b> the iPad goes back to the start and wipes what they typed. Their new profile stays in Mindbody.</li><li><b>Mindbody is down, or the email belongs to somebody else:</b> it says "Please see reception" before anyone pays.</li></ul>
+<h3>Not tested yet</h3><p>It hasn't run against the real Mindbody, with your real card reader, or on a real iPad.</p>
 </section></aside></main>
 <script type="module">
 {
 {{CODE}}
-const mindbody = pretendMindbody(), reader = pretendReader(), env = pretendEnv(mindbody, reader);
+const mindbody = pretendMindbody(), env = pretendEnv(mindbody);
 const api = async (route, body) => { const r = await handleBuy(new Request('https://buy.example/api/buy/' + route, { method: 'POST', headers: { 'x-buy-key': 'demo' }, body: JSON.stringify(body || {}) }), env); return r.json(); };
 // A drawn face, so the photo step works where there's no camera.
 const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 720; const g = c.getContext('2d'); const dot = (x, y, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
   g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
 const words = { ready: true, terms: 'Your terms from the website will show here.', privacy: 'Your privacy policy from the website will show here.' };
-// A tap waits a moment if the reader isn't asking for a card yet.
-const tapCard = (what, tries = 20) => { const p = reader.list.at(-1); if (p && p.status === 'waiting') reader.tap(what); else if (tries) setTimeout(() => tapCard(what, tries - 1), 50); };
+// Reception's part: ring up the single entry for whoever is paying now.
+const sell = () => { const o = [...env.STORE.orders.values()].at(-1); if (o) mindbody.sell(o.client); };
 const hot = window.claude?.hot;
 const start = (d) => {
-  const app = startBuy({ api, words, madeUpPhoto, pretendCard: tapCard, pollMs: 400, saved: d && d.buy });
+  const app = startBuy({ api, words, madeUpPhoto, pretendCard: sell, deskPollMs: 400, saved: d && d.buy });
   hot?.snapshot?.(() => ({ buy: app.keep() }));
-  const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Goes to reception, not charged', {}], [{ firstName: 'Tom', lastName: 'Paid', email: 'tom@example.com' }, 'Mindbody fails after paying', 'Told they\u2019ve paid, sent to reception', { noSale: true }]];
+  const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Goes to reception, not charged', {}]];
   const side = document.getElementById('side');
   document.getElementById('picks').innerHTML = PEOPLE.map(([p, what, then], i) => `<button type="button" class="pick" data-i="${i}"><b>${p.firstName}: ${what}</b>${then}</button>`).join('');
-  document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; Object.assign(mindbody, { noSale: false }, p[3]); side.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };
+  document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; side.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };
   document.getElementById('openPlan').onclick = () => { side.classList.add('open'); document.getElementById('closeSide').focus({ preventScroll: true }); }; document.getElementById('closeSide').onclick = () => side.classList.remove('open');
 };
 hot?.ready ? hot.ready(start) : start(hot?.data);

@@ -1,7 +1,9 @@
 // A pretend Mindbody and a pretend card reader with made-up people, for the demo and the tests. Nothing here reaches the real ones.
 export function pretendMindbody() {
   const state = { price: 45, calls: [], down: false, noSale: false, noVisits: false, sales: [], visits: [], nextId: 9100,
-    clients: [{ Id: '9001', FirstName: 'Ana', LastName: 'Example', Email: 'ana@example.com', PhotoUrl: 'on file', LiabilityRelease: true }] };
+    clients: [{ Id: '9001', FirstName: 'Ana', LastName: 'Example', Email: 'ana@example.com', PhotoUrl: 'on file', LiabilityRelease: true }], services: {}, nextSale: 500 };
+  // Reception ringing up a single entry on Mindbody's own checkout screen.
+  state.sell = (id = state.clients.at(-1).Id, product = 100333) => void (state.services[id] = state.services[id] || []).push({ Id: state.nextSale++, ProductId: product, Name: 'Beachouse Gym | Single Entry', Remaining: 1 });
   const reply = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
   const find = (id) => state.clients.find((c) => c.Id === String(id));
   state.fetch = async (url, init = {}) => {
@@ -11,7 +13,9 @@ export function pretendMindbody() {
     if (path === '/usertoken/issue') return reply({ AccessToken: 'pretend' });
     if (path === '/sale/services') return reply({ Services: [{ Id: '100333', Name: 'Beachouse Gym | Single Entry', Price: state.price, OnlinePrice: state.price }] });
     if (path === '/site/liabilitywaiver') return reply({ LiabilityWaiver: '<p>This is where your own Mindbody waiver shows, word for word.</p>', ModifiedDateTime: '2026-12-01T00:00:00Z' });
+    if (path === '/client/requiredclientfields') return reply({ RequiredClientFields: state.wantsMore ? ['Email', 'MobilePhone'] : ['Email'] });
     if (path === '/client/clients') { const t = (q.get('request.searchText') || '').toLowerCase(); return reply({ Clients: state.clients.filter((c) => c.Email.toLowerCase().includes(t)) }); }
+    if (path === '/client/clientservices') return reply({ ClientServices: state.services[q.get('request.clientId')] || [] });
     if (path === '/client/addclient') { if (state.wantsMore) return reply({ Error: { Code: 'InvalidParameter', Message: 'MobilePhone is a required field' } }, 400); const c = { ...body, Id: String(state.nextId++), PhotoUrl: '' }; state.clients.push(c); return reply({ Client: c }); }
     if (path === '/client/acceptliabilitywaiver') { find(body.ClientId).LiabilityRelease = true; return reply({}); }
     if (path === '/client/uploadclientphoto') { find(body.ClientId).PhotoUrl = 'data:image/jpeg;base64,' + body.Bytes; return reply({}); }
@@ -21,15 +25,17 @@ export function pretendMindbody() {
   };
   return state;
 }
-// status changes only when somebody "taps". beforeCancel lets a test have the card go through at the last second.
+// The same calls as the real card reader. The answer changes only when somebody "taps". beforeCancel lets a test have the card go through at the last second.
 export function pretendReader() {
-  const r = { list: [], tap: (what) => { const p = r.list.at(-1); if (p && p.status === 'waiting') p.status = what; },
-    start: async (orderId, cents) => { r.list.push({ orderId, cents, status: 'waiting' }); return String(r.list.length); },
-    status: async (id) => r.list[id - 1].status, cancel: async (id) => { if (r.beforeCancel) r.beforeCancel(); const p = r.list[id - 1]; if (p.status === 'waiting') p.status = 'cancelled'; } };
+  const r = { list: [], asks: 0, off: false, tap: (what) => { const p = r.list.at(-1); if (p && p.status === 'waiting') p.status = what; },
+    create: async (o) => { r.list.push({ order: o.id, cents: o.cents, status: 'declined' }); return String(r.list.length); }, ask: async (id) => { if (r.off) return false; r.asks++; r.list[id - 1].status = 'waiting'; return true; },
+    status: async (id) => r.list[id - 1].status, cancel: async (id) => { if (r.beforeCancel) r.beforeCancel(); const p = r.list[id - 1]; if (p.status !== 'paid') p.status = 'cancelled'; return p.status; }, about: async () => ({ label: 'Pretend', online: !r.off }) };
   return r;
 }
-export function pretendStorage() {
-  const m = new Map();
-  return { m, get: async (k, type) => { const v = m.has(k) ? m.get(k) : null; return v !== null && type === 'json' ? JSON.parse(v) : v; }, put: async (k, v) => void m.set(k, v), delete: async (k) => void m.delete(k) };
+export function pretendStore() {
+  const orders = new Map(), sec = () => Math.floor(Date.now() / 1000); let token = null;
+  return { orders, token: async () => token, setToken: async (v) => { token = v; }, add: async (o) => void orders.set(o.id, { ...o, pay_id: null, step: 'new', at: sec() }), get: async (id) => orders.has(id) ? { ...orders.get(id) } : null,
+    setPay: async (id, p) => void Object.assign(orders.get(id), { pay_id: p, step: 'paying', at: sec() }), move: async (id, from, to) => { const o = orders.get(id); if (!o || o.step !== from) return false; Object.assign(o, { step: to, at: sec() }); return true; },
+    left: async (before) => [...orders.values()].filter((o) => o.step === 'paying' && o.at < before) };
 }
-export const pretendEnv = (mindbody, reader) => ({ MB_API_KEY: 'x', MB_STAFF_USERNAME: 'x', MB_STAFF_PASSWORD: 'x', BUY_KEY: 'demo', SIGN_KEY: 'made-up signing words for the demo only', MB_SERVICE_ID: '100333', MB_LOCATION_ID: '98', MB_PAY_METHOD_ID: '99', BUY_KV: pretendStorage(), PAY: reader, FETCH: mindbody.fetch });
+export const pretendEnv = (mindbody, reader) => ({ ...(reader ? { READER: 'stripe', PAY: reader } : { READER: 'mindbody' }), MB_API_KEY: 'x', MB_STAFF_USERNAME: 'x', MB_STAFF_PASSWORD: 'x', BUY_KEY: 'demo', SIGN_KEY: 'made-up signing words for the demo only', MB_SERVICE_ID: '100333', MB_LOCATION_ID: '98', MB_PAY_METHOD_ID: '99', STORE: pretendStore(), FETCH: mindbody.fetch });
