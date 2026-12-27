@@ -9,7 +9,13 @@
   // Talks to this app's own server. The desk key is typed once, on this device.
   const KEY = 'beachouse_buy_key';
   const deskKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
+  // Square's app comes back to this page with its answer in the address. It's read once, then taken out of the address.
+  const back = (() => { try { return JSON.parse(new URLSearchParams(location.search).get('data')); } catch { return null; } })();
+  if (location.search) history.replaceState(null, '', location.pathname);
+  const PAYING = 'beachouse_buy_paying';
+  const hold = { save: (o) => { try { localStorage.setItem(PAYING, JSON.stringify(o)); } catch {} }, load: () => { try { return JSON.parse(localStorage.getItem(PAYING)); } catch { return null; } }, clear: () => { try { localStorage.removeItem(PAYING); } catch {} } };
   startBuy({
+    back, hold,
     api: async (route, body, key = deskKey()) => { const r = await fetch('/api/buy/' + route, { method: 'POST', headers: { 'content-type': 'application/json', 'x-buy-key': key }, body: JSON.stringify(body || {}) }); return r.json(); },
     saveKey: (k) => localStorage.setItem(KEY, k), hasKey: !!deskKey(), words: WORDS
   });

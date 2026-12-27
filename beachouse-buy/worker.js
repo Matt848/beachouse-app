@@ -7,20 +7,25 @@
 //            BUY_KEY    long random text, typed once into the desk device
 //            SIGN_KEY   long random text, signs the short-lived order tickets
 //   Plain:   MB_SITE_ID = 5737058, MB_SERVICE_ID = 100333 (Beachouse Gym | Single Entry), MB_LOCATION_ID = 98 (the one the website sells from)
-//            READER = 'mindbody': the desk's own reader. Reception rings up the sale in Mindbody and this app sees it arrive
+//            READER = 'square': an iPhone at the desk takes the tap itself, in Square's own free app, which this app opens with the
+//                     amount filled in. The same setting works on an iPad in a Square Stand. Then also:
+//                       SQUARE_APP_ID, SQUARE_LOCATION_ID, BUY_URL = this app's own address, exactly as typed into Square's developer page,
+//                       MB_PAY_METHOD_ID, and the secret SQUARE_TOKEN = it only ever reads payments and orders
+//                     'mindbody': the desk's own reader. Reception rings up the sale in Mindbody and this app sees it arrive
 //                     'stripe': a separate Stripe reader that this server starts by itself. Then also:
 //                       STRIPE_READER_ID (starts tmr_), MB_PAY_METHOD_ID = the Mindbody payment type those sales are recorded under,
 //                       and the secret STRIPE_KEY = a restricted Stripe key: write on Payment Intents and Terminal, nothing else
 //   D1 binding: BUY_DB (Mindbody login token, orders). Tables are in schema.sql
 //   Cron: every 5 minutes, tidies up payments nobody finished
-//   Either way the card reader takes the card. This server never sees a card number.
+//   Every way, the card goes to Square, Mindbody or Stripe. This server never sees a card number.
 //
 // ADDRESSES (all POST /api/buy/... with the header x-buy-key)
 //   price   { price, waiver }                                  read live from Mindbody
 //   order   { firstName, lastName, email, agreed, waiverVersion, photo? } > { result: 'pay', ticket } | { result: 'reception' }
 //   pay     { ticket } > { state: 'waiting' }                  asks the reader for the card
 //                                or { state: 'reader_off' } if the reader isn't answering
-//   paid    { ticket } > { state: 'waiting' | 'declined' | 'welcome' | 'paid_see_reception' }
+//                                or, with Square, { state: 'waiting', open, ref }: open is the link that opens Square
+//   paid    { ticket, txn? } > { state: 'waiting' | 'declined' | 'welcome' | 'paid_see_reception' }
 //   cancel  { ticket } > { state: 'cancelled' } or, if a card was already on the reader, the same answer as paid
 //   check   for the setup screen: is each part connected?
 
@@ -60,6 +65,8 @@ export function d1Store(db) {
     setPay: (id, payId) => run("UPDATE orders SET pay_id = ?, step = 'paying', at = ? WHERE id = ? AND step IN ('new', 'paying')", payId, sec(), id).run(),
     // True for only one caller, however many ask at once.
     move: async (id, from, to) => (await run('UPDATE orders SET step = ?, at = ? WHERE id = ? AND step = ?', to, sec(), id, from).run()).meta.changes === 1,
+    // One Square payment can only ever pay for one order.
+    claim: async (id, by) => { try { return (await run('UPDATE orders SET paid_by = ? WHERE id = ? AND (paid_by IS NULL OR paid_by = ?)', by, id, by).run()).meta.changes === 1; } catch { return false; } },
     left: async (before) => (await run("SELECT * FROM orders WHERE step = 'paying' AND at < ? LIMIT 20", before).all()).results
   };
 }
@@ -103,7 +110,36 @@ export function mindbodyReader(env) {
     create: async (o) => { const all = await entries(o.client); if (!all) throw new Error('mindbody'); return String(all.reduce((m, s) => Math.max(m, Number(s.Id) || 0), 0)); },
     cancel: async (after, o) => (await status(after, o)) === 'paid' ? 'paid' : 'cancelled' };
 }
-const card = (env) => env.PAY || (env.READER === 'stripe' ? stripeReader(env) : mindbodyReader(env));
+
+// ---------- a tap on the iPhone itself, or an iPad in a Square Stand: Square's free app, opened by this one ----------
+// Square's app is opened with a link, takes the card and comes back. Square can't take a link back once it's open, so:
+// a second link is only given after Square says the first was cancelled, and every answer is checked with Square itself.
+export function squareApp(env) {
+  const call = async (path) => { const r = await (env.SQUARE_FETCH || fetch)('https://connect.squareup.com/v2/' + path, { headers: { Authorization: 'Bearer ' + env.SQUARE_TOKEN, accept: 'application/json' } });
+    if (!r.ok) { console.log('square', path.split(/[/?]/)[0], r.status); return null; } return r.json(); };
+  const good = (p, o) => p && p.status === 'COMPLETED' && p.location_id === env.SQUARE_LOCATION_ID && p.amount_money && p.amount_money.currency === 'AUD' && Number(p.amount_money.amount) === o.cents && Date.parse(p.created_at) >= (o.at - 120) * 1000;
+  const mine = async (p, o, ref) => good(p, o) && await store(env).claim(o.id, p.id) ? 'paid' : null;
+  const status = async (ref, o) => {
+    if (o.txn) {   // Square's app gives its order number when it comes back
+      const got = await call('orders/' + o.txn), sale = got && got.order, t = sale && sale.location_id === env.SQUARE_LOCATION_ID && (sale.tenders || [])[0];
+      const p = t && await call('payments/' + (t.payment_id || t.id)); if (p && await mine(p.payment, o, ref)) return 'paid';
+    }
+    // It didn't come back, or the number didn't help: look for this order's own reference in the latest payments.
+    const list = await call('payments?' + new URLSearchParams({ location_id: env.SQUARE_LOCATION_ID, begin_time: new Date((o.at - 120) * 1000).toISOString(), sort_order: 'DESC', limit: '50' }));
+    if (!list) return 'waiting';
+    for (const p of (list.payments || []).filter((x) => good(x, o))) {
+      const sale = String(p.note || '').includes(ref) ? null : await call('orders/' + p.order_id);
+      if ((String(p.note || '').includes(ref) || (sale && JSON.stringify(sale).includes(ref))) && await mine(p, o, ref)) return 'paid';
+    }
+    return o.said === 'cancelled' ? 'declined' : 'waiting';
+  };
+  return { phone: true, late: 60 * MINUTE, status,
+    create: async (o) => 'BH-' + o.id.replace(/-/g, '').slice(0, 12).toUpperCase(),
+    ask: async (ref, o) => 'square-commerce-v1://payment/create?data=' + encodeURIComponent(JSON.stringify({ amount_money: { amount: String(o.cents), currency_code: 'AUD' }, callback_url: env.BUY_URL, client_id: env.SQUARE_APP_ID, version: '1.3', location_id: env.SQUARE_LOCATION_ID, state: ref, notes: 'Beachouse single entry ' + ref, options: { supported_tender_types: ['CREDIT_CARD'], auto_return: true, skip_receipt: true } })),
+    cancel: async (ref, o) => (await status(ref, o)) === 'paid' ? 'paid' : 'cancelled',
+    about: async () => { const d = await call('locations/' + env.SQUARE_LOCATION_ID), l = d && d.location; return l ? { label: l.name || 'Square', online: l.status === 'ACTIVE' && l.currency === 'AUD' && (l.capabilities || []).includes('CREDIT_CARD_PROCESSING') } : null; } };
+}
+const card = (env) => env.PAY || (env.READER === 'square' ? squareApp(env) : env.READER === 'stripe' ? stripeReader(env) : mindbodyReader(env));
 
 // ---------- Mindbody ----------
 const siteOf = (env) => String(env.MB_SITE_ID || '5737058');
@@ -180,21 +216,22 @@ async function order(env, body) {
   const o = { id: orderId, client: String(id), cents: Math.round(price * 100) }; await store(env).add(o);
   // The desk's sale can come at any moment from here, so the profile is looked at before the screen says to pay.
   if (card(env).desk) { let mark; try { mark = await card(env).create(o); } catch { return reception('mindbody down'); } await store(env).setPay(orderId, mark); }
-  return json({ result: 'pay', how: card(env).desk ? 'desk' : 'reader', price, photoSaved, ticket: await ticket(env, orderId) });
+  return json({ result: 'pay', how: card(env).desk ? 'desk' : card(env).phone ? 'phone' : 'reader', price, photoSaved, ticket: await ticket(env, orderId) });
 }
 
 // ---------- paying. Each order can be charged once and recorded once ----------
 async function pay(env, o) {
   if (o.step === 'new') { o.pay_id = await card(env).create(o); await store(env).setPay(o.id, o.pay_id); }
   else if (o.step !== 'paying' || (await card(env).status(o.pay_id, o)) !== 'declined') return paid(env, o);   // one card request at a time
-  return json({ state: await card(env).ask(o.pay_id) ? 'waiting' : 'reader_off' });
+  const asked = await card(env).ask(o.pay_id, o);
+  return json(card(env).phone ? { state: 'waiting', open: asked, ref: o.pay_id } : { state: asked ? 'waiting' : 'reader_off' });
 }
 async function paid(env, o) {
   if (o.step === 'new') return json({ error: 'not_started' }, 400);
   if (o.step === 'paying') { const now = await card(env).status(o.pay_id, o); if (now !== 'paid') return json({ state: now }); return json({ state: await record(env, o, true) }); }
   return json({ state: o.step === 'done' ? 'welcome' : o.step === 'saving' && o.at > sec() - SAVING_LIMIT ? 'waiting' : 'paid_see_reception' });
 }
-// Only ever called once Stripe says the money has gone through.
+// Only ever called once the money has gone through.
 async function record(env, o, cameIn) {
   if (!await store(env).move(o.id, 'paying', 'saving')) return 'waiting';   // another request is already saving it
   if (!card(env).desk) {   // with the Mindbody reader the sale is already in Mindbody
@@ -216,7 +253,8 @@ async function cancel(env, o) {
 // If the iPad went flat mid-payment: a card that went through is still recorded, and anything else is cancelled.
 export async function tidy(env) {
   for (const o of await store(env).left(sec() - 4 * MINUTE)) {
-    try { const now = await card(env).status(o.pay_id, o); if (now === 'paid' || (now !== 'cancelled' && await card(env).cancel(o.pay_id, o) === 'paid')) await record(env, o, false); else await store(env).move(o.id, 'paying', 'ended'); } catch (e) { console.log('tidy', o.id, e && e.message); }
+    try { const now = await card(env).status(o.pay_id, o); if (now !== 'paid' && o.at > sec() - (card(env).late || 0)) continue;   // Square can still be open on the phone
+      if (now === 'paid' || (now !== 'cancelled' && await card(env).cancel(o.pay_id, o) === 'paid')) await record(env, o, false); else await store(env).move(o.id, 'paying', 'ended'); } catch (e) { console.log('tidy', o.id, e && e.message); }
   }
 }
 async function check(env) {
@@ -224,9 +262,10 @@ async function check(env) {
   return json({ login: !!login, price, waiver: !!w, needs: f.ok ? (f.data.RequiredClientFields || []).filter((x) => !/^(first ?name|last ?name|email)$/i.test(x)) : null, reader });
 }
 
+const NEEDS = { square: ['MB_PAY_METHOD_ID', 'SQUARE_TOKEN', 'SQUARE_APP_ID', 'SQUARE_LOCATION_ID', 'BUY_URL'], stripe: ['MB_PAY_METHOD_ID', 'STRIPE_KEY', 'STRIPE_READER_ID'] };
 export async function handleBuy(request, env) {
   const route = new URL(request.url).pathname.replace(/^\/api\/buy\/?/, '').replace(/\/$/, '');
-  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'SIGN_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(env.READER === 'stripe' ? ['MB_PAY_METHOD_ID', ...(env.PAY ? [] : ['STRIPE_KEY', 'STRIPE_READER_ID'])] : [])].some((k) => !env[k]) || !(env.STORE || env.BUY_DB)) return json({ error: 'not_configured' }, 503);
+  if (['MB_API_KEY', 'MB_STAFF_USERNAME', 'MB_STAFF_PASSWORD', 'BUY_KEY', 'SIGN_KEY', 'MB_SERVICE_ID', 'MB_LOCATION_ID', ...(NEEDS[env.READER] || []).filter((k) => !env.PAY || k === 'MB_PAY_METHOD_ID')].some((k) => !env[k]) || !(env.STORE || env.BUY_DB)) return json({ error: 'not_configured' }, 503);
   if (!sameText(request.headers.get('x-buy-key') || '', env.BUY_KEY)) return json({ error: 'bad_key' }, 401);
   if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const body = await request.json().catch(() => ({})) || {};
@@ -235,6 +274,7 @@ export async function handleBuy(request, env) {
   if (route === 'order') return order(env, body);
   const step = { pay, paid, cancel }[route]; if (!step) return json({ error: 'not_found' }, 404);
   const id = await readTicket(env, body.ticket), o = id && await store(env).get(id);
+  if (o) { o.txn = /^[\w-]{6,192}$/.test(body.txn || '') ? body.txn : ''; o.said = body.said === 'cancelled' ? 'cancelled' : ''; }
   return o ? step(env, o) : json({ error: 'expired' }, 400);
 }
 

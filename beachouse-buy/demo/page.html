@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Beachouse buy app demo</title>
-<meta name="claude:search" content="Working demo of the Beachouse buy app for the front desk, in black and white. Sells a $45 single entry: Buy now, name and email, photo, pay at the desk on the gym's Mindbody card reader, then Welcome to Beachouse, you may enter. Made-up people and no real payment. Also holds the plan: how the card reader works, where the buy app and the separate face check-in app are built, and what is left to do. Also called a kiosk, point of sale or reception app.">
+<meta name="claude:search" content="Working demo of the Beachouse buy app for the front desk, in black and white. Sells a $45 single entry: Buy now, name and email, photo, tap a card on the desk's iPhone through Square, then Welcome to Beachouse, you may enter. Made-up people and no real payment. Also holds the plan: how the card is taken on an iPhone or an iPad, where the buy app and the separate face check-in app are built, and what is left to do. Also called a kiosk, point of sale or reception app.">
 <style>
 {{CSS}}
 :root{color-scheme:only light}
@@ -11,7 +11,8 @@ header{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;background:#f
 header strong{flex:1 1 150px;font-size:15px}
 header button,aside .close,aside .pick{font:inherit;font-size:15px;font-weight:700;min-height:44px;border-radius:10px;border:1.5px solid #111;background:#fff;color:#111;padding:6px 14px;cursor:pointer}
 main{flex:1;min-height:0;display:flex}
-#kiosk{flex:1}
+#kiosk{flex:1}main{position:relative}
+#square{position:absolute;inset:0;z-index:4;background:#f4f4f4;display:none;flex-direction:column;justify-content:center;gap:12px;padding:24px;text-align:center}#square.open{display:flex}#square p{margin:0;font-size:18px}#square b{font-size:52px;line-height:1.1}#square button{font:inherit;font-size:19px;font-weight:700;min-height:58px;width:100%;border-radius:12px;border:2px solid #111;background:#111;color:#fff;cursor:pointer}#square button+button{background:#fff;color:#111}
 aside{position:fixed;inset:0;z-index:5;background:#fff;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 16px) 18px 40px;display:none}
 aside.open{display:block}
 aside :focus-visible,header :focus-visible{outline:3px solid #0f8a43;outline-offset:2px}
@@ -25,18 +26,20 @@ aside .pick{display:block;width:100%;text-align:left;font-weight:400;margin:0 0 
 <body>
 <header><strong>Demo: made-up people, no real payment</strong><button type="button" id="openPlan">The plan</button></header>
 <main><div id="kiosk"></div>
+<div id="square" role="dialog" aria-label="Pretend Square app"><p>Demo: Square's own app opens here</p><b>$45</b><p>Hold your card to the iPhone</p><button type="button" id="sqTap">Demo: tap a card</button><button type="button" id="sqStop">Demo: cancel the payment</button></div>
 <aside id="side" aria-label="Try it and the plan"><button type="button" class="close" id="closeSide">Back to the app</button>
 <section><h2>Try it</h2><p>Press Buy now and go through it yourself, or start as one of these people. Nothing you type leaves this page, and no card is charged.</p><div id="picks"></div></section>
 <section id="plan"><h2>The plan</h2>
 <p><b>How it works.</b> Single entry, $45. Buy now, then name and email, then a photo, then they tap a card. After that it says "Welcome to Beachouse. You may enter."</p>
 <h3>Two separate apps</h3>
 <ul><li><b>Check-in:</b> the face app. It has its own code, server and App Store listing, and this doesn't touch it.</li>
-<li><b>Buy:</b> this one. It has its own code and server, under your Beachouse accounts, and runs from the iPad's Home Screen.</li></ul>
+<li><b>Buy:</b> this one. It has its own code and server, under your Beachouse accounts, and runs in Safari on the desk's iPhone, so nothing goes to Apple.</li></ul>
 <h3>Taking the card</h3>
-<p>This uses the Mindbody card reader you already have. Mindbody only lets its own checkout screen start that reader, so reception does that part:</p>
-<ol><li>The iPad shows the person's name and "Pay $45 at the desk".</li><li>In Mindbody, open Point of Sale and pick that person.</li><li>Add Single Entry, click Card Reader, then Next.</li><li>They tap their card. Click Complete Sale.</li></ol>
-<p>The iPad sees the sale arrive in Mindbody and changes to "Welcome to Beachouse" by itself. It works with any way they pay at the desk, cash included.</p>
-<p><b>With no staff step at all:</b> a separate Stripe reader, $449 plus GST and about $0.84 a sale, can light up by itself. That version is built too and can be switched on later. (Prices from Stripe's Australian page, 28 Dec 2026.)</p>
+<p><b>iPhone, first.</b> An iPhone XS or newer takes the tap itself, with nothing plugged in. Pay now opens Square's free app with $45 filled in, they hold their card or phone to the iPhone, and it comes back to "Welcome to Beachouse". About 72 cents a sale (1.6%).</p>
+<p><b>iPad, later.</b> An iPad can't take a tap by itself. A Square Stand holds the iPad and has the reader built in: $149, and the same 1.6%. This app works on it with no changes to the steps.</p>
+<p><b>What it needs:</b> a Square account for Beachouse, so the owner has to agree. The $45 goes to that Square account, not through Mindbody. The app then records the sale in Mindbody under a payment type like "Square".</p>
+<p>Square's rules need staff close by while it's in use. (Prices from Square's Australian site, 28 Dec 2026.)</p>
+<p><b>Also built:</b> paying on your Mindbody reader, with reception starting it, and a separate Stripe reader that starts by itself.</p>
 <h3>What it does in Mindbody</h3>
 <ul><li>Asks for the least Mindbody allows: first name, last name and email. If your Mindbody settings insist on more, like a mobile, that box has to be added.</li>
 <li>Makes the profile and saves the photo before they pay, so a problem there never costs anyone money.</li>
@@ -45,29 +48,30 @@ aside .pick{display:block;width:100%;text-align:left;font-weight:400;margin:0 0 
 <h3>One thing I added</h3>
 <p>A box for "I'm 16 or over and I agree to the waiver, terms and privacy policy", on the name and email screen. Your join page asks for the same, and without it people would train with no waiver.</p>
 <h3>If something goes wrong</h3>
-<ul><li><b>Card declined:</b> reception sees it in Mindbody and tries another card. The iPad keeps waiting for 5 minutes.</li><li><b>They walk away:</b> the iPad goes back to the start and wipes what they typed. Their new profile stays in Mindbody.</li><li><b>Mindbody is down, or the email belongs to somebody else:</b> it says "Please see reception" before anyone pays.</li></ul>
-<h3>Not tested yet</h3><p>It hasn't run against the real Mindbody, with your real card reader, or on a real iPad.</p>
+<ul><li><b>Card declined:</b> Square asks for another card. If they cancel, the app says they haven't been charged and lets them try again.</li><li><b>Square says paid but the app can't find it:</b> it says "Please see reception" and not to pay again, and keeps looking for an hour.</li><li><b>They walk away:</b> the app goes back to the start and wipes what they typed. Their new profile stays in Mindbody.</li><li><b>Mindbody is down, or the email belongs to somebody else:</b> it says "Please see reception" before anyone pays.</li></ul>
+<h3>Not tested yet</h3><p>It hasn't run against the real Mindbody or the real Square, or on a real iPhone.</p>
 </section></aside></main>
 <script type="module">
 {
 {{CODE}}
-const mindbody = pretendMindbody(), env = pretendEnv(mindbody);
+const mindbody = pretendMindbody(), square = pretendSquare(), env = squareEnv(mindbody, square);
 const api = async (route, body) => { const r = await handleBuy(new Request('https://buy.example/api/buy/' + route, { method: 'POST', headers: { 'x-buy-key': 'demo' }, body: JSON.stringify(body || {}) }), env); return r.json(); };
 // A drawn face, so the photo step works where there's no camera.
 const madeUpPhoto = () => { const c = document.createElement('canvas'); c.width = c.height = 720; const g = c.getContext('2d'); const dot = (x, y, rx, ry, f) => { g.fillStyle = f; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); };
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, 720, 720); dot(360, 760, 260, 240, '#2f4858'); g.fillStyle = '#d9a47c'; g.fillRect(300, 420, 120, 130); dot(360, 270, 152, 168, '#3b2417'); dot(360, 320, 136, 164, '#d9a47c'); dot(306, 316, 13, 13, '#222'); dot(414, 316, 13, 13, '#222');
   g.strokeStyle = '#222'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.arc(360, 372, 52, .35, 2.8); g.stroke(); return c.toDataURL('image/jpeg', .85); };
 const words = { ready: true, terms: 'Your terms from the website will show here.', privacy: 'Your privacy policy from the website will show here.' };
-// Reception's part: ring up the single entry for whoever is paying now.
-const sell = () => { const o = [...env.STORE.orders.values()].at(-1); if (o) mindbody.sell(o.client); };
 const hot = window.claude?.hot;
+const sq = document.getElementById('square'); let open = '';
 const start = (d) => {
-  const app = startBuy({ api, words, madeUpPhoto, pretendCard: sell, deskPollMs: 400, saved: d && d.buy });
+  const app = startBuy({ api, words, madeUpPhoto, pollMs: 200, deskPollMs: 400, openPay: (link) => { open = link; sq.classList.add('open'); }, saved: d && d.buy });
+  const done = (answer) => { sq.classList.remove('open'); app.back(answer); };
+  document.getElementById('sqTap').onclick = () => done(square.tap(open)); document.getElementById('sqStop').onclick = () => done(square.stop(open));
   hot?.snapshot?.(() => ({ buy: app.keep() }));
   const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Goes to reception, not charged', {}]];
   const side = document.getElementById('side');
   document.getElementById('picks').innerHTML = PEOPLE.map(([p, what, then], i) => `<button type="button" class="pick" data-i="${i}"><b>${p.firstName}: ${what}</b>${then}</button>`).join('');
-  document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; side.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };
+  document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; side.classList.remove('open'); sq.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };
   document.getElementById('openPlan').onclick = () => { side.classList.add('open'); document.getElementById('closeSide').focus({ preventScroll: true }); }; document.getElementById('closeSide').onclick = () => side.classList.remove('open');
 };
 hot?.ready ? hot.ready(start) : start(hot?.data);

@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import fs from 'node:fs'; import { DatabaseSync } from 'node:sqlite'; import { handleBuy, tidy } from '../worker.js'; import { pretendMindbody, pretendReader, pretendEnv } from '../demo/mindbody.js';
+import fs from 'node:fs'; import { DatabaseSync } from 'node:sqlite'; import { handleBuy, tidy } from '../worker.js'; import { pretendMindbody, pretendReader, pretendEnv, pretendSquare, squareEnv } from '../demo/mindbody.js';
 console.log = () => {};
 function setup(desk = false) {
   const m = pretendMindbody(), reader = desk ? null : pretendReader(), env = pretendEnv(m, reader);
@@ -87,3 +87,27 @@ test('Mindbody reader with the real storage, and walking away leaves nothing wai
   const p = await t.ask('order', { ...sam, email: 'x@example.com' }); await t.ask('pay', p); t.m.sell(); assert.equal((await t.ask('paid', p)).state, 'welcome');
 });
 test('Mindbody reader: a sale rung up the instant the screen says pay still counts', async () => { const t = setup(true), o = await t.ask('order', sam); t.m.sell(); assert.equal((await t.ask('pay', o)).state, 'welcome'); assert.deepEqual(t.m.visits.length, 1); });
+
+// ---------- Square: an iPhone, or an iPad in a Square Stand ----------
+function sq(real = false) { const m = pretendMindbody(), s = pretendSquare(), env = squareEnv(m, s); if (real) { delete env.STORE; env.BUY_DB = database(); }
+  const raw = (route, body = {}) => handleBuy(new Request('https://buy.test/api/buy/' + route, { method: 'POST', headers: { 'x-buy-key': 'demo' }, body: JSON.stringify(body) }), env); return { m, s, env, ask: async (...a) => (await raw(...a)).json(), raw }; }
+for (const real of [false, true]) test('Square' + (real ? ', with the real storage' : '') + ': the link holds the right amount and no personal details, then one sale and welcome', async () => {
+  const t = sq(real), o = await t.ask('order', sam); assert.equal(o.how, 'phone'); const g = await t.ask('pay', o), d = JSON.parse(decodeURIComponent(g.open.split('data=')[1]));
+  assert.ok(g.open.startsWith('square-commerce-v1://payment/create?data=')); assert.deepEqual(d.amount_money, { amount: '4500', currency_code: 'AUD' }); assert.equal(d.callback_url, 'https://buy.example/'); assert.equal(d.state, g.ref); assert.deepEqual(d.options.supported_tender_types, ['CREDIT_CARD']); assert.doesNotMatch(g.open, /sam|example.com%22%2C%22email/i);
+  assert.equal((await t.ask('paid', o)).state, 'waiting'); const b = t.s.tap(g.open); await Promise.all([1, 2, 3].map(() => t.ask('paid', { ...o, txn: b.transaction_id }))); assert.equal((await t.ask('paid', o)).state, 'welcome'); assert.equal((await t.ask('pay', o)).state, 'welcome'); assert.equal((await t.ask('pay', o)).open, undefined); assert.equal(t.m.sales.length, 1); assert.equal(t.m.sales[0].Payments[0].Metadata.Amount, 45); assert.equal(t.m.visits.length, 1);
+});
+test('Square: no answer came back, so the payment is found by its reference', async () => { const t = sq(), o = await t.ask('order', sam), g = await t.ask('pay', o); t.s.tap(g.open); assert.equal((await t.ask('paid', o)).state, 'welcome'); });
+test('Square: cancelled gives a new link, but not if a payment did go through', async () => {
+  const t = sq(), o = await t.ask('order', sam), g = await t.ask('pay', o); assert.equal((await t.ask('pay', o)).open, undefined); assert.ok((await t.ask('pay', { ...o, said: 'cancelled' })).open); t.s.tap(g.open); const again = await t.ask('pay', { ...o, said: 'cancelled' }); assert.equal(again.open, undefined); assert.equal(again.state, 'welcome'); assert.equal(t.m.sales.length, 1);
+});
+test('Square: wrong amount, wrong place, unfinished, older, made-up or already used payments never count', async () => {
+  for (const extra of [{ amount_money: { amount: 100, currency: 'AUD' } }, { amount_money: { amount: 4500, currency: 'USD' } }, { location_id: 'OTHER' }, { status: 'FAILED' }, { created_at: '2026-01-01T00:00:00Z' }]) { const t = sq(), o = await t.ask('order', sam), g = await t.ask('pay', o), b = t.s.tap(g.open, extra); assert.equal((await t.ask('paid', { ...o, txn: b.transaction_id })).state, 'waiting', JSON.stringify(extra)); assert.equal(t.m.sales.length, 0); }
+  for (const real of [false, true]) { const t = sq(real); t.s.noNote = true; const a = await t.ask('order', sam), b = await t.ask('order', { ...sam, email: 'b@example.com' }), g = await t.ask('pay', a); await t.ask('pay', b); const paid = t.s.tap(g.open);
+    assert.equal((await t.ask('paid', { ...a, txn: paid.transaction_id })).state, 'welcome'); assert.equal((await t.ask('paid', { ...b, txn: paid.transaction_id })).state, 'waiting'); assert.equal((await t.ask('paid', { ...b, txn: '../orders?x' })).state, 'waiting'); assert.equal(t.m.sales.length, 1); }
+});
+test('Square: somebody else’s payment is never taken by reference or amount alone', async () => { const t = sq(), a = await t.ask('order', sam), b = await t.ask('order', { ...sam, email: 'b@example.com' }), g = await t.ask('pay', a); await t.ask('pay', b); t.s.tap(g.open); assert.equal((await t.ask('paid', b)).state, 'waiting'); assert.equal((await t.ask('paid', a)).state, 'welcome'); });
+test('Square down: keeps waiting. Paid after walking away: still saved. Never paid: dropped after an hour', async () => {
+  const t = sq(), o = await t.ask('order', sam), g = await t.ask('pay', o); t.s.down = true; assert.equal((await t.ask('paid', o)).state, 'waiting'); t.s.down = false; assert.equal((await t.ask('cancel', o)).state, 'cancelled'); t.s.tap(g.open); const row = [...t.env.STORE.orders.values()][0]; row.at -= 600; await tidy(t.env); assert.equal(t.m.sales.length, 1); assert.equal(t.m.visits.length, 0);
+  const u = sq(), p = await u.ask('order', sam); await u.ask('pay', p); const r = [...u.env.STORE.orders.values()][0]; r.at -= 600; await tidy(u.env); assert.equal(r.step, 'paying'); r.at -= 3600; await tidy(u.env); assert.equal(r.step, 'ended');
+});
+test('Square: the setup check, and nothing works with a setting missing', async () => { const t = sq(); assert.deepEqual((await t.ask('check')).reader, { label: 'Beachouse', online: true }); delete t.env.BUY_URL; assert.equal((await t.raw('price')).status, 503); });

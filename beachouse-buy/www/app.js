@@ -1,7 +1,7 @@
 // The buy app's screens. Everything someone types is wiped when they finish, start over or walk away.
-function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pretendCard = null, saved = null, pollMs = 1200, deskPollMs = 5000, onScreen = () => {} }) {
+function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pretendCard = null, saved = null, pollMs = 1200, deskPollMs = 5000, onScreen = () => {}, back = null, openPay = (link) => { location.href = link; }, hold = { save() {}, load: () => null, clear() {} } }) {
   const root = document.getElementById('kiosk');
-  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', how: '', noCamera: false });
+  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', how: '', link: '', ref: '', txn: '', opened: false, noCamera: false });
   let s = blank(), shop = null, now = '', timer = null, poll = null, stream = null, busy = false, visit = 0;
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
@@ -25,6 +25,7 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
       s.photo ? btn('order', 'Next') + btn('camera', 'Take it again', 'second') : (stream ? btn('snap', 'Take photo') : btn('camera', 'Open the camera')) + (madeUpPhoto ? btn('madeup', 'Demo: use a made-up photo', 'second') : '') + (s.noCamera && !madeUpPhoto ? btn('order', 'Carry on without a photo', 'second') : '')}${btn('restart', 'Start over', 'quiet')}` }),
     pay: () => s.how === 'desk'
       ? { html: `${steps(3)}<h1>Pay ${money()} at the desk</h1>${card}<p class="big" role="status">Reception will start the card reader. Then tap your card.</p><p>Your name for reception</p><p class="big name">${esc(s.firstName)} ${esc(s.lastName)}</p>${pretendCard ? btn('tap', 'Demo: reception takes the payment') : ''}${btn('stop', 'Cancel', 'quiet')}` }
+      : s.how === 'phone' ? { html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : s.opened ? 'Finish paying in Square. This screen changes when it\u2019s done.' : 'Press Pay now, then tap your card when it asks.'}</p>${s.opened ? '' : btn('openpay', 'Pay now')}${btn('stop', 'Cancel', 'quiet')}` }
       : { html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : 'Tap your card on the card reader'}</p>${s.msg ? btn('again', 'Try again') : ''}${btn('stop', 'Cancel', 'quiet')}` },
     welcome: () => ({ look: 'ok', wait: 8, html: `${tick}<h1>Welcome to Beachouse, ${esc(s.firstName)}</h1><p class="big">You may enter.</p>` }),
     reception: () => ({ look: 'desk', wait: 45, html: `<h1>Please see reception</h1><p>They\u2019ll finish this with you. You haven\u2019t been charged.</p>${btn('restart', 'Done')}` }),
@@ -39,11 +40,11 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     refresh(); touch(); onScreen(name);
   }
   const leave = () => now === 'pay' ? stop() : restart();
-  function touch() { clearTimeout(timer); const w = now === 'pay' ? (s.how === 'desk' ? 300 : 90) : (SCREENS[now]() || {}).wait; if (w) timer = setTimeout(leave, w * 1000); }
+  function touch() { clearTimeout(timer); const w = now === 'pay' ? (s.how === 'desk' || s.opened ? 300 : 90) : (SCREENS[now]() || {}).wait; if (w) timer = setTimeout(leave, w * 1000); }
   async function restart() {
-    visit++; busy = false; clearTimeout(poll); cameraOff(); s = blank(); const mine = visit;
+    visit++; busy = false; clearTimeout(poll); cameraOff(); s = blank(); hold.clear(); const mine = visit;
     if (!words.ready) return show('closed');
-    if (shop) show('buy'); else show('wait');
+    if (shop && shop.waiver) show('buy'); else show('wait');
     let r; try { r = await api('price', {}); } catch { r = {}; }           // a new price or waiver shows for the next person
     if (mine !== visit) return; const was = shop && shop.price;
     if (r.price && r.waiver) { shop = r; if (now === 'wait' || (now === 'buy' && was !== r.price)) show('buy'); } else if (now === 'wait' || now === 'buy') { shop = null; show('closed'); }
@@ -73,18 +74,30 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
 
   // ---------- paying: the card reader does the card. This screen only waits for its answer ----------
   let lost = 0;
-  function startPay() { lost = 0; s.msg = ''; show('pay'); ask('pay', { ticket: s.ticket }, '', (r) => { if (r.state) answer(r); else show('unsure'); }); }
+  function startPay() { lost = 0; s.msg = ''; if (s.how !== 'phone') show('pay'); ask('pay', { ticket: s.ticket }, s.how === 'phone' ? 'One moment' : '', (r) => { if (r.open) ready(r, ''); else if (r.state) answer(r); else show('unsure'); }); }
+  // On an iPhone the card is tapped in Square's app. What's needed to carry on is kept on the phone until this person is done.
+  let looks = 0;
+  function ready(r, msg) { s.link = r.open; s.ref = r.ref; s.txn = ''; s.opened = false; say('pay', msg); }
+  function openSquare() { s.opened = true; looks = 0; hold.save({ ticket: s.ticket, ref: s.ref, firstName: s.firstName, price: shop.price, at: Date.now() }); show('pay'); poll = setTimeout(check, deskPollMs); openPay(s.link); }
+  function comeBack(b) {
+    clearTimeout(poll); if (busy) { poll = setTimeout(() => comeBack(b), 50); return; }
+    looks = 0; const code = b && b.error_code;
+    if (!b || b.state !== s.ref || code === 'could_not_perform') { show('pay'); return check(); }   // still open in Square, or the page was only reloaded
+    if (b.status === 'ok') { s.txn = b.transaction_id || ''; s.told = true; say('wait', 'Checking your payment'); return check(); }
+    ask('pay', { ticket: s.ticket, said: 'cancelled' }, 'One moment', (r) => { if (r.open) ready(r, code === 'payment_canceled' ? 'That was cancelled. You haven\u2019t been charged.' : 'Square couldn\u2019t take the payment. You haven\u2019t been charged. Try again, or see reception.'); else if (r.state) answer(r); else show('unsure'); });
+  }
   function answer(r) {
     clearTimeout(poll);
-    if (r.state === 'waiting') { lost = 0; poll = setTimeout(check, s.how === 'desk' ? deskPollMs : pollMs); }
+    if (r.state === 'waiting' && s.told && ++looks > 15) show('unsure');   // Square says paid, but this server can't find it
+    else if (r.state === 'waiting') { lost = 0; poll = setTimeout(check, s.how === 'reader' || s.told ? pollMs : deskPollMs); }
     else if (r.state === 'declined') say('pay', 'That didn\u2019t go through. You haven\u2019t been charged.');
     else if (r.state === 'reader_off') say('pay', 'The card reader isn\u2019t answering. You haven\u2019t been charged.');
-    else if (r.state === 'welcome') { show('welcome'); ding(); }
+    else if (r.state === 'welcome') { hold.clear(); show('welcome'); ding(); }
     else if (r.state === 'paid_see_reception') show('paidhelp');
     else if (r.state === 'cancelled') restart();
     else if (++lost < 5) poll = setTimeout(check, pollMs * 2); else show('unsure');
   }
-  function check() { if (busy) { poll = setTimeout(check, 200); return; } ask('paid', { ticket: s.ticket }, '', answer); }
+  function check() { if (busy) { poll = setTimeout(check, 200); return; } ask('paid', { ticket: s.ticket, ...(s.txn ? { txn: s.txn } : {}) }, '', answer); }
   function stop() { clearTimeout(poll); if (busy) { poll = setTimeout(stop, 200); return; } ask('cancel', { ticket: s.ticket }, 'One moment', (r) => r.state ? answer(r) : show('unsure')); }
 
   const DO = {
@@ -92,10 +105,10 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     madeup: () => { cameraOff(); s.photo = madeUpPhoto(); show('photo'); },
     order: () => { cameraOff(); ask('order', { firstName: s.firstName, lastName: s.lastName, email: s.email, agreed: s.agreed, waiverVersion: shop.waiver.version, ...(s.photo ? { photo: s.photo } : {}) }, 'One moment', (r) => {
       if (r.result === 'pay') { s.ticket = r.ticket; s.how = r.how; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
-    again: startPay, stop,
+    again: startPay, stop, openpay: openSquare,
     tap: () => pretendCard(),
     test: async () => { const k = $('#key').value.trim(); let r; say('wait', 'Checking'); try { r = await api('check', {}, k); } catch { r = {}; }
-      const bad = r.error === 'bad_key' ? 'That key isn\u2019t right.' : r.error === 'not_configured' ? 'The server isn\u2019t set up yet.' : r.login === undefined ? 'The server didn\u2019t answer.' : !r.login ? 'Mindbody didn\u2019t accept the login.' : !r.price ? 'No price came back from Mindbody.' : !r.waiver ? 'No waiver came back from Mindbody.' : r.needs && r.needs.length ? 'Mindbody also insists on: ' + r.needs.join(', ') + '.' : !r.reader ? 'The card reader isn\u2019t connected.' : !r.reader.online ? 'The card reader is off or has no internet.' : '';
+      const bad = r.error === 'bad_key' ? 'That key isn\u2019t right.' : r.error === 'not_configured' ? 'The server isn\u2019t set up yet.' : r.login === undefined ? 'The server didn\u2019t answer.' : !r.login ? 'Mindbody didn\u2019t accept the login.' : !r.price ? 'No price came back from Mindbody.' : !r.waiver ? 'No waiver came back from Mindbody.' : r.needs && r.needs.length ? 'Mindbody also insists on: ' + r.needs.join(', ') + '.' : !r.reader ? 'The card payments aren\u2019t connected.' : !r.reader.online ? 'The card reader is off, or the payment account can\u2019t take cards yet.' : '';
       if (bad) return say('setup', bad); saveKey(k); restart(); }
   };
   root.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; touch(); const act = b.dataset.do; if (act && (!busy || ['restart', 'stop', 'tap'].includes(act))) DO[act](); });
@@ -105,6 +118,8 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, pret
     const next = $$('.box input').find((i) => !i.value.trim()); if (next && next !== e.target) return next.focus(); const b = $('.in [data-do]:not(.second):not(.quiet)'); if (b && !b.disabled) b.click(); else e.target.blur(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && !madeUpPhoto && ['details', 'read', 'photo'].includes(now)) restart(); });
 
-  if (!hasKey) show('setup'); else restart().then(() => { if (saved && ['details', 'photo'].includes(saved.now) && now === 'buy') { s = { ...s, ...saved.s }; show(saved.now); } });
-  return { restart: leave, fill: (p) => { restart(); if (shop) { s = { ...s, ...p }; show('details'); } }, keep: () => ({ now, s: { ...s, photo: '', ticket: '', msg: '' } }) };
+  const kept = hasKey && hold.load();
+  if (kept && kept.at > Date.now() - 15 * 60000) { shop = { price: kept.price }; s = { ...s, ...kept, how: 'phone', opened: true }; comeBack(back); }
+  else if (!hasKey) show('setup'); else restart().then(() => { if (saved && ['details', 'photo'].includes(saved.now) && now === 'buy') { s = { ...s, ...saved.s }; show(saved.now); } });
+  return { restart: leave, back: comeBack, fill: (p) => { restart(); if (shop) { s = { ...s, ...p }; show('details'); } }, keep: () => ({ now, s: { ...s, photo: '', ticket: '', msg: '' } }) };
 }

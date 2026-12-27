@@ -32,10 +32,27 @@ export function pretendReader() {
     status: async (id) => r.list[id - 1].status, cancel: async (id) => { if (r.beforeCancel) r.beforeCancel(); const p = r.list[id - 1]; if (p.status !== 'paid') p.status = 'cancelled'; return p.status; }, about: async () => ({ label: 'Pretend', online: !r.off }) };
   return r;
 }
+// A pretend Square: its app takes the tap, and its server is asked about it afterwards.
+export function pretendSquare() {
+  const s = { payments: [], orders: {}, down: false, noNote: false, n: 0 };
+  const read = (link) => JSON.parse(decodeURIComponent(link.split('data=')[1]));
+  s.tap = (link, extra = {}) => { const d = read(link), id = 'SQORDER' + (++s.n), p = { id: 'SQPAY' + s.n, order_id: id, status: 'COMPLETED', location_id: d.location_id, amount_money: { amount: Number(d.amount_money.amount), currency: d.amount_money.currency_code }, created_at: new Date().toISOString(), ...extra };
+    s.payments.unshift(p); s.orders[id] = { id, location_id: d.location_id, state: 'COMPLETED', line_items: [{ note: s.noNote ? '' : d.notes }], tenders: [{ id: p.id, payment_id: p.id }] }; return { status: 'ok', transaction_id: id, client_transaction_id: 'C' + s.n, state: d.state }; };
+  s.stop = (link, error_code = 'payment_canceled') => ({ status: 'error', error_code, state: read(link).state });
+  s.fetch = async (url) => { const path = url.replace('https://connect.squareup.com/v2/', ''), reply = (o) => new Response(JSON.stringify(o || {}), { status: o ? 200 : 404 }); let m;
+    if (s.down) return new Response('{}', { status: 503 });
+    if (path.startsWith('payments?')) { const from = Date.parse(new URL(url).searchParams.get('begin_time')); return reply({ payments: s.payments.filter((p) => Date.parse(p.created_at) >= from) }); }
+    if ((m = /^payments\/(\w+)$/.exec(path))) { const p = s.payments.find((x) => x.id === m[1]); return reply(p && { payment: p }); }
+    if ((m = /^orders\/(\w+)$/.exec(path))) return reply(s.orders[m[1]] && { order: s.orders[m[1]] });
+    return reply(path === 'locations/LDEMO' && { location: { name: 'Beachouse', status: 'ACTIVE', currency: 'AUD', capabilities: ['CREDIT_CARD_PROCESSING'] } }); };
+  return s;
+}
+export const squareEnv = (mindbody, square) => ({ ...pretendEnv(mindbody), READER: 'square', SQUARE_TOKEN: 'x', SQUARE_APP_ID: 'app', SQUARE_LOCATION_ID: 'LDEMO', BUY_URL: 'https://buy.example/', SQUARE_FETCH: square.fetch });
 export function pretendStore() {
   const orders = new Map(), sec = () => Math.floor(Date.now() / 1000); let token = null;
   return { orders, token: async () => token, setToken: async (v) => { token = v; }, add: async (o) => void orders.set(o.id, { ...o, pay_id: null, step: 'new', at: sec() }), get: async (id) => orders.has(id) ? { ...orders.get(id) } : null,
     setPay: async (id, p) => void Object.assign(orders.get(id), { pay_id: p, step: 'paying', at: sec() }), move: async (id, from, to) => { const o = orders.get(id); if (!o || o.step !== from) return false; Object.assign(o, { step: to, at: sec() }); return true; },
+    claim: async (id, by) => { if ([...orders.values()].some((o) => o.paid_by === by && o.id !== id)) return false; orders.get(id).paid_by = by; return true; },
     left: async (before) => [...orders.values()].filter((o) => o.step === 'paying' && o.at < before) };
 }
 export const pretendEnv = (mindbody, reader) => ({ ...(reader ? { READER: 'stripe', PAY: reader } : { READER: 'mindbody' }), MB_API_KEY: 'x', MB_STAFF_USERNAME: 'x', MB_STAFF_PASSWORD: 'x', BUY_KEY: 'demo', SIGN_KEY: 'made-up signing words for the demo only', MB_SERVICE_ID: '100333', MB_LOCATION_ID: '98', MB_PAY_METHOD_ID: '99', STORE: pretendStore(), FETCH: mindbody.fetch });
