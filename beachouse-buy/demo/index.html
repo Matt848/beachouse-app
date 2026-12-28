@@ -303,10 +303,14 @@ const typedIn = (body) => ({ firstName: text(body.firstName, 50), lastName: text
 const typedOk = (p) => plain(p.firstName) && plain(p.lastName) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email);
 // They've been before if the email and the name both match. A typed email doesn't prove who they are, so nothing on that profile is
 // changed or shown: it only gets the entry. The same person with two profiles gets it on the active one, then the newest.
+// The same last name and email, and a first name that's the short form of the other: Matt and Matthew, Sam and Samantha, Mary and Mary Anne.
+const sameFirst = (a, b) => { const [x, y] = [plain(a), plain(b)].sort((m, n) => m.length - n.length); return x.length >= 3 && y.startsWith(x); };
 async function onFile(env, p) {
   const mail = await mb(env, '/client/clients' + query({ searchText: p.email, limit: 50, includeInactive: true })); if (!mail.ok) return { down: true };
   const same = (mail.data.Clients || []).filter((c) => String(c.Email || '').trim().toLowerCase() === p.email); if (!same.length) return {};
-  const fits = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName));
+  const exact = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName)), near = same.filter((c) => sameFirst(c.FirstName, p.firstName) && plain(c.LastName) === plain(p.lastName));
+  // A short name only counts when it can mean one person: a family can share an email.
+  const fits = exact.length ? exact : new Set(near.map((c) => plain(c.FirstName))).size === 1 ? near : [];
   if (!fits.length) { console.log('email on file under another name'); return { otherName: true }; }
   return { id: fits.sort((x, y) => Number(y.Active !== false) - Number(x.Active !== false) || (Number(y.UniqueId || y.Id) || 0) - (Number(x.UniqueId || x.Id) || 0))[0].Id };
 }
