@@ -68,7 +68,7 @@ const start = (d) => {
   const done = (answer) => { sq.classList.remove('open'); app.back(answer); };
   document.getElementById('sqTap').onclick = () => done(square.tap(open)); document.getElementById('sqStop').onclick = () => done(square.stop(open));
   hot?.snapshot?.(() => ({ buy: app.keep() }));
-  const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Goes to reception, not charged', {}]];
+  const PEOPLE = [[{ firstName: 'Sam', lastName: 'New', email: 'sam@example.com' }, 'First visit', 'Gets a new profile and photo', {}], [{ firstName: 'Ana', lastName: 'Example', email: 'ana@example.com' }, 'Been before', 'The entry goes on their old profile', {}], [{ firstName: 'Zoe', lastName: 'Other', email: 'ana@example.com' }, 'Someone else\u2019s email', 'Asked for the right name, not charged', {}]];
   const side = document.getElementById('side');
   document.getElementById('picks').innerHTML = PEOPLE.map(([p, what, then], i) => `<button type="button" class="pick" data-i="${i}"><b>${p.firstName}: ${what}</b>${then}</button>`).join('');
   document.getElementById('picks').onclick = (e) => { const b = e.target.closest('.pick'); if (!b) return; const p = PEOPLE[b.dataset.i]; side.classList.remove('open'); sq.classList.remove('open'); app.fill({ ...p[0], agreed: true }); };

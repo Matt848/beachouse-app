@@ -1,7 +1,7 @@
 // The buy app's screens. Everything someone types is wiped when they finish, start over or walk away.
 function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, demoPay = null, madeUpCard = null, square = () => '', saved = null, pollMs = 1200, deskPollMs = 5000, onScreen = () => {}, back = null, openPay = (link) => { location.href = link; }, hold = { save() {}, load: () => null, clear() {} } }) {
   const root = document.getElementById('kiosk');
-  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', how: '', link: '', ref: '', txn: '', scan: '', opened: false, noCamera: false, number: '', expiry: '', cvv: '', cardName: '' });
+  const blank = () => ({ firstName: '', lastName: '', email: '', agreed: false, photo: '', ticket: '', msg: '', how: '', link: '', ref: '', txn: '', scan: '', opened: false, noCamera: false, rule: '', tries: 0, number: '', expiry: '', cvv: '', cardName: '' });
   let s = blank(), shop = null, now = '', timer = null, poll = null, stream = null, busy = false, visit = 0;
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   const $ = (q) => root.querySelector(q), $$ = (q) => [...root.querySelectorAll(q)];
@@ -22,8 +22,8 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, demo
     buy: () => ({ html: `<h1>Single entry</h1><b class="price">${money()}</b><p>1 entry only, valid today. No re-entry. No refunds for change of mind.</p>${btn('start', 'Buy now')}` }),
     details: () => ({ wait: 150, html: `${steps(1)}<h1>Your details</h1>${box('firstName', 'First name', 'autocapitalize="words"')}${box('lastName', 'Last name', 'autocapitalize="words"')}${box('email', 'Email', 'type="email" inputmode="email" autocapitalize="none"')}<label class="tick"><input type="checkbox" id="agreed" ${s.agreed ? 'checked' : ''}><span>I\u2019m 16 or over and I agree to the waiver, terms and privacy policy</span></label>${note()}${btn('photo', 'Next')}${btn('read', 'Read the waiver, terms and privacy policy', 'quiet')}${btn('restart', 'Start over', 'second')}` }),
     read: () => ({ wait: 300, html: `<h1>Waiver, terms and privacy</h1><div class="read" tabindex="0"><b>Waiver</b>${esc(shop.waiver.text)}<b>Terms</b>${esc(words.terms)}<b>Privacy</b>${esc(words.privacy)}</div>${btn('back', 'Back')}` }),
-    photo: () => ({ wait: 150, html: `${steps(2)}<h1>Your photo</h1><p>Reception uses it to check it\u2019s you.</p><div class="cam">${s.photo ? `<img src="${esc(s.photo)}" alt="Your photo">` : stream ? '<video autoplay playsinline muted></video>' : person}</div>${note()}${
-      s.photo ? btn('order', 'Next') + btn('camera', 'Take it again', 'second') : (stream ? btn('snap', 'Take photo') : btn('camera', 'Open the camera')) + (madeUpPhoto && !stream ? btn('madeup', 'Demo: use a made-up photo', 'second') : '') + (s.noCamera && !madeUpPhoto ? btn('order', 'Carry on without a photo', 'second') : '')}${btn('restart', 'Start over', 'quiet')}` }),
+    photo: () => ({ wait: 150, html: `${steps(2)}<h1>Your photo</h1><p>${s.rule ? '' : 'Just you, facing the camera. No glasses or hat.'}</p>${s.rule ? `<p class="err" role="alert">${esc(s.rule)}</p>` : ''}<div class="cam">${s.photo ? `<img src="${esc(s.photo)}" alt="Your photo">` : stream ? '<video autoplay playsinline muted></video>' : person}</div>${note()}${
+      s.photo && s.rule ? btn('camera', 'Take it again') + (s.tries > 2 ? btn('order', 'Carry on. Reception will check it', 'second') : '') : s.photo ? btn('order', 'Next') + btn('camera', 'Take it again', 'second') : (stream ? btn('snap', 'Take photo') : btn('camera', 'Open the camera')) + (madeUpPhoto && !stream ? btn('madeup', 'Demo: use a made-up photo', 'second') : '') + (s.noCamera && !madeUpPhoto ? btn('order', 'Carry on without a photo', 'second') : '')}${btn('restart', 'Start over', 'quiet')}` }),
     pay: () => s.how === 'desk'
       ? { html: `${steps(3)}<h1>Pay ${money()}</h1>${s.scan ? `<div class="scan">${square(s.scan)}</div><p class="big" role="status">Scan this with your phone to use Apple Pay or Google Pay</p>${btn('typecard', 'Type a card instead')}` : ''}${demoPay ? btn('tap', 'Demo: pretend they paid', 'second') : ''}${btn('stop', 'Cancel', 'quiet')}` }
       : s.how === 'phone' ? { html: `${steps(3)}<h1>Pay ${money()}</h1>${card}<p class="big" role="status">${s.msg ? esc(s.msg) : s.opened ? 'Finish paying in Square. This screen changes when it\u2019s done.' : 'Press Pay now, then tap your card when it asks.'}</p>${s.opened ? '' : btn('openpay', 'Pay now')}${btn('stop', 'Cancel', 'quiet')}` }
@@ -65,15 +65,21 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, demo
   // ---------- camera: on when they reach the photo step, off as soon as the photo is taken ----------
   function cameraOff() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; }
   async function cameraOn() {
-    const mine = visit; s.photo = ''; show('photo');
+    const mine = visit; s.photo = s.rule = ''; show('photo');
     try { const got = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } }, audio: false }); if (mine !== visit || now !== 'photo' || s.photo) return got.getTracks().forEach((t) => t.stop()); cameraOff(); stream = got; show('photo'); }
     catch { if (mine === visit && now === 'photo' && !s.photo) { s.noCamera = true; say('photo', madeUpPhoto ? 'The camera isn\u2019t available here.' : 'The camera isn\u2019t working. Reception can take your photo.'); } }
   }
   function snap() {
     const v = $('video'); if (!v || !v.videoWidth) return; const c = document.createElement('canvas'), side = Math.min(v.videoWidth, v.videoHeight);
     c.width = c.height = 720; c.getContext('2d').drawImage(v, (v.videoWidth - side) / 2, (v.videoHeight - side) / 2, side, side, 0, 0, 720, 720);
-    s.photo = c.toDataURL('image/jpeg', .85); cameraOff(); show('photo');
+    s.photo = c.toDataURL('image/jpeg', .85); cameraOff();
+    // A small copy is checked against the photo rules straight away. If the check can't be reached, the photo is fine as it is.
+    const small = document.createElement('canvas'); small.width = small.height = 448; small.getContext('2d').drawImage(c, 0, 0, 448, 448);
+    ask('photo', { photo: small.toDataURL('image/jpeg', .85) }, 'Checking your photo', (r) => { if (r.ok === false && r.reason) { s.rule = r.reason; s.tries++; } show('photo'); });
   }
+  const OTHER = 'That email is on file under a different name. Use the name on your profile, or another email.';
+  // The name and email are checked before the photo, so nobody takes one for nothing.
+  function toPhoto() { ask('who', { firstName: s.firstName, lastName: s.lastName, email: s.email }, 'One moment', (r) => { if (r.error === 'other_name') say('details', OTHER); else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else cameraOn(); }); }
   function ding() { try { const a = ding.a || (ding.a = new (window.AudioContext || window.webkitAudioContext)()); a.resume(); [880, 1320].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * .14; o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g).connect(a.destination); o.start(t); o.stop(t + .42); }); } catch { /* no sound */ } }
 
   // ---------- paying: the card reader does the card. This screen only waits for its answer ----------
@@ -117,10 +123,10 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, demo
   function stop() { if (!paying()) return; clearTimeout(poll); if (busy) return soon(stop); ask('cancel', { ticket: s.ticket }, 'One moment', (r) => r.state ? answer(r) : show('unsure')); }
 
   const DO = {
-    restart, start: () => show('details'), read: () => show('read'), back: () => show('details'), camera: cameraOn, snap, photo: cameraOn,
-    madeup: () => { cameraOff(); s.photo = madeUpPhoto(); show('photo'); },
+    restart, start: () => show('details'), read: () => show('read'), back: () => show('details'), camera: cameraOn, snap, photo: toPhoto,
+    madeup: () => { cameraOff(); s.rule = ''; s.photo = madeUpPhoto(); show('photo'); },
     order: () => { cameraOff(); ask('order', { firstName: s.firstName, lastName: s.lastName, email: s.email, agreed: s.agreed, waiverVersion: shop.waiver.version, ...(s.photo ? { photo: s.photo } : {}) }, 'One moment', (r) => {
-      if (r.result === 'pay') { s.ticket = r.ticket; s.how = r.how; s.scan = r.link || ''; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
+      if (r.result === 'pay') { s.ticket = r.ticket; s.how = r.how; s.scan = r.link || ''; s.photo = ''; shop.price = r.price; startPay(); } else if (r.error === 'other_name') say('details', OTHER); else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else show('reception'); }); },
     again: startPay, stop, openpay: openSquare,
     tap: () => demoPay(),
     typecard: () => { if (madeUpCard) Object.assign(s, madeUpCard); if (!s.cardName) s.cardName = s.firstName + ' ' + s.lastName; show('card'); }, topay: () => { s.number = s.expiry = s.cvv = ''; show('pay'); }, charge,

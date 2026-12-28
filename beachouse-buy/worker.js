@@ -24,6 +24,8 @@
 //
 // ADDRESSES (all POST /api/buy/... with the header x-buy-key)
 //   price   { price, waiver }                                  read live from Mindbody
+//   who     { firstName, lastName, email } > { ok } | { error: 'other_name' } if that email is on a profile with a different name
+//   photo   { photo } > { ok: true } | { ok: false, reason }   a small copy, checked against the photo rules and not kept
 //   order   { firstName, lastName, email, agreed, waiverVersion, photo? } > { result: 'pay', ticket } | { result: 'reception' }
 //   pay     { ticket } > { state: 'waiting' }                  asks the reader for the card
 //                                or { state: 'reader_off' } if the reader isn't answering
@@ -205,21 +207,59 @@ async function waiver(env) {
 const text = (v, n) => String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}]/gu, '');
 const reception = (reason) => { console.log('order to reception', reason); return json({ result: 'reception' }); };
+const typedIn = (body) => ({ firstName: text(body.firstName, 50), lastName: text(body.lastName, 50), email: text(body.email, 120).toLowerCase() });
+const typedOk = (p) => plain(p.firstName) && plain(p.lastName) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email);
+// They've been before if the email and the name both match. A typed email doesn't prove who they are, so nothing on that profile is
+// changed or shown: it only gets the entry. The same person with two profiles gets it on the active one, then the newest.
+async function onFile(env, p) {
+  const mail = await mb(env, '/client/clients' + query({ searchText: p.email, limit: 50, includeInactive: true })); if (!mail.ok) return { down: true };
+  const same = (mail.data.Clients || []).filter((c) => String(c.Email || '').trim().toLowerCase() === p.email); if (!same.length) return {};
+  const fits = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName));
+  if (!fits.length) { console.log('email on file under another name'); return { otherName: true }; }
+  return { id: fits.sort((x, y) => (y.Active !== false) - (x.Active !== false) || (Number(y.UniqueId || y.Id) || 0) - (Number(x.UniqueId || x.Id) || 0))[0].Id };
+}
+// Asked before the photo, so nobody takes one and is then sent back to fix their name.
+async function who(env, body) { const p = typedIn(body); if (!typedOk(p)) return json({ error: 'bad_input' }, 400); return json((await onFile(env, p)).otherName ? { error: 'other_name' } : { ok: true }); }
+
+// ---------- the photo rules: one person, face showing, no glasses, no hat ----------
+// Cloudflare's own AI looks at a small copy of the photo and forgets it. Head coverings worn for faith are never asked to come off.
+// If the check can't run, the sale goes on: reception sees the person anyway.
+const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct', AI_WAIT = 9000;
+const ASK_PHOTO = `Look at this photo and answer these 4 questions, one short line each, numbered 1 to 4. No other words.
+1. How many people's faces are clearly visible? Ignore tiny or blurry people far behind. A number only.
+2. Is the person's face visible, not hidden by a mask, a hand or hair? yes or no.
+3. What is worn over their eyes? Choose one: nothing, clear glasses, sunglasses.
+4. What is on top of their head? For example: short hair, long hair, bald, baseball cap, beanie, sun hat, headscarf, turban.`;
+const ASK_HAT = 'Look closely at the top of the head. Is the person wearing a hat, cap, beanie, visor or hood? Answer only yes or no.';
+export function photoRule(said, hatToo) {
+  const line = (n) => ((String(said).match(new RegExp('(?:^|\\n)\\W*' + n + '\\s*[.):-]\\s*([^\\n]*)')) || [])[1] || '').toLowerCase(), people = parseInt(line(1), 10), eyes = line(3), head = line(4);
+  if (people > 1) return 'Only you should be in the photo. Try again with no one else in the shot.';
+  if (/sunglass|shades|tinted|goggle/.test(eyes)) return 'Please take off your sunglasses and try again.';
+  if (/glasses|spectacle/.test(eyes) && !/\bno\b/.test(eyes)) return 'Please take off your glasses and try again.';
+  if (/\b(hat|cap|beanie|beret|helmet|hood|bandana|visor)\b/.test(head) && !/scarf|hijab|turban|veil|kippah|yarmulke|skullcap|skull cap|\bno\b|nothing/.test(head)) return hatToo === undefined ? 'hat?' : /^\W*yes/i.test(hatToo) ? 'Please take off your hat and try again.' : '';
+  if (people === 0 || /^\W*no/.test(line(2))) return 'We can\u2019t see your face clearly. Look at the camera, in good light.';
+  return '';
+}
+export async function lookAt(env, b64) {
+  const ask = async (q) => { const r = await env.AI.run(AI_MODEL, { messages: [{ role: 'user', content: [{ type: 'text', text: q }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + b64 } }] }], max_tokens: 60, temperature: 0 }); return String((r && (r.response || r.answer)) || ''); };
+  const said = await ask(ASK_PHOTO); let rule = photoRule(said), hat; if (rule === 'hat?') rule = photoRule(said, hat = await ask(ASK_HAT)); return { rule, said, hat };
+}
+async function photo(env, body) {
+  const b64 = String(body.photo || '').replace(/^data:image\/jpeg;base64,/, ''); if (b64.length < 1000 || b64.length > 600000 || !/^[A-Za-z0-9+/=]+$/.test(b64)) return json({ error: 'bad_input' }, 400);
+  if (!env.AI) return json({ ok: true });
+  try { const got = await Promise.race([lookAt(env, b64), new Promise((_, no) => setTimeout(() => no(new Error('slow')), AI_WAIT))]); return json(got.rule ? { ok: false, reason: got.rule } : { ok: true }); }
+  catch (e) { console.log('photo not checked', String(e && e.message).slice(0, 80)); return json({ ok: true }); }
+}
+
 async function order(env, body) {
-  const p = { firstName: text(body.firstName, 50), lastName: text(body.lastName, 50), email: text(body.email, 120).toLowerCase() };
-  if (!plain(p.firstName) || !plain(p.lastName) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email)) return json({ error: 'bad_input' }, 400);
+  const p = typedIn(body); if (!typedOk(p)) return json({ error: 'bad_input' }, 400);
   if (body.agreed !== true) return json({ error: 'not_agreed' }, 400);
   const price = await priceNow(env); if (!price) return reception('no price');
 
-  const mail = await mb(env, '/client/clients' + query({ searchText: p.email, limit: 50, includeInactive: true })); if (!mail.ok) return reception('mindbody down');
-  const same = (mail.data.Clients || []).filter((c) => String(c.Email || '').trim().toLowerCase() === p.email);
-  let id, fresh = false;
-  if (same.length) {
-    // They've been before. A typed email doesn't prove who they are, so nothing on that profile is changed or shown: it only gets the entry.
-    const fits = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName));
-    if (fits.length !== 1) return reception('email on file under another name');
-    id = fits[0].Id;
-  } else {
+  const found = await onFile(env, p); if (found.down) return reception('mindbody down');
+  if (found.otherName) return json({ error: 'other_name' });
+  let id = found.id, fresh = false;
+  if (!id) {
     const made = await mb(env, '/client/addclient', { FirstName: p.firstName, LastName: p.lastName, Email: p.email, Country: 'AU', SendAccountEmails: true });
     id = made.ok && made.data.Client && made.data.Client.Id; if (!id) return reception(/required/i.test(made.code + made.message) ? 'Mindbody wants more details' : 'profile not saved');
     fresh = true;
@@ -380,6 +420,8 @@ export async function handleBuy(request, env) {
   const body = await request.json().catch(() => ({})) || {};
   if (route === 'price') { const [price, w] = await Promise.all([priceNow(env), waiver(env)]); return price && w ? json({ price, waiver: w }) : json({ error: 'mindbody' }, 502); }
   if (route === 'check') return check(env);
+  if (route === 'who') return who(env, body);
+  if (route === 'photo') return photo(env, body);
   if (route === 'order') return order(env, body);
   const step = { pay, paid, cancel, card: (e, o) => typed(e, o, body) }[route]; if (!step) return json({ error: 'not_found' }, 404);
   const id = await readTicket(env, body.ticket), o = id && await store(env).get(id);
