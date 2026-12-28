@@ -77,7 +77,7 @@ function startBuy({ api, words, saveKey, hasKey = true, madeUpPhoto = null, demo
     const small = document.createElement('canvas'); small.width = small.height = 448; small.getContext('2d').drawImage(c, 0, 0, 448, 448);
     ask('photo', { photo: small.toDataURL('image/jpeg', .85) }, 'Checking your photo', (r) => { if (r.ok === false && r.reason) { s.rule = r.reason; s.tries++; } show('photo'); });
   }
-  const OTHER = 'That email is on file under a different name. Use the name on your profile, or another email.';
+  const OTHER = 'More than one person uses that email. Use the name on your profile, or another email.';
   // The name and email are checked before the photo, so nobody takes one for nothing.
   function toPhoto() { ask('who', { firstName: s.firstName, lastName: s.lastName, email: s.email }, 'One moment', (r) => { if (r.error === 'other_name') say('details', OTHER); else if (r.error === 'bad_input') say('details', 'Check your name and email.'); else cameraOn(); }); }
   function ding() { try { const a = ding.a || (ding.a = new (window.AudioContext || window.webkitAudioContext)()); a.resume(); [880, 1320].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(), t = a.currentTime + i * .14; o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .4); o.connect(g).connect(a.destination); o.start(t); o.stop(t + .42); }); } catch { /* no sound */ } }

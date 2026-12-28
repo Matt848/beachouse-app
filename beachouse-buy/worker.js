@@ -24,7 +24,7 @@
 //
 // ADDRESSES (all POST /api/buy/... with the header x-buy-key)
 //   price   { price, waiver }                                  read live from Mindbody
-//   who     { firstName, lastName, email } > { ok } | { error: 'other_name' } if that email is on a profile with a different name
+//   who     { firstName, lastName, email } > { ok } | { error: 'other_name' } if several profiles share that email and none has that name
 //   photo   { photo } > { ok: true } | { ok: false, reason }   a small copy, checked against the photo rules and not kept
 //   order   { firstName, lastName, email, agreed, waiverVersion, photo? } > { result: 'pay', ticket } | { result: 'reception' }
 //   pay     { ticket } > { state: 'waiting' }                  asks the reader for the card
@@ -209,8 +209,9 @@ const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g
 const reception = (reason) => { console.log('order to reception', reason); return json({ result: 'reception' }); };
 const typedIn = (body) => ({ firstName: text(body.firstName, 50), lastName: text(body.lastName, 50), email: text(body.email, 120).toLowerCase() });
 const typedOk = (p) => plain(p.firstName) && plain(p.lastName) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email);
-// They've been before if the email and the name both match. A typed email doesn't prove who they are, so nothing on that profile is
-// changed or shown: it only gets the entry. The same person with two profiles gets it on the active one, then the newest.
+// The email decides (Matt, 28 Dec 2026: "the email's the important one"). One profile with that email is theirs, whatever name they
+// type. If several share it, the name picks which. A typed email doesn't prove who they are, so nothing on that profile is changed or
+// shown: it only gets the entry. The same person with two profiles gets it on the active one, then the newest.
 // The same last name and email, and a first name that's the short form of the other: Matt and Matthew, Sam and Samantha, Mary and Mary Anne.
 const sameFirst = (a, b) => { const [x, y] = [plain(a), plain(b)].sort((m, n) => m.length - n.length); return x.length >= 3 && y.startsWith(x); };
 async function onFile(env, p) {
@@ -218,8 +219,8 @@ async function onFile(env, p) {
   const same = (mail.data.Clients || []).filter((c) => String(c.Email || '').trim().toLowerCase() === p.email); if (!same.length) return {};
   const exact = same.filter((c) => plain(c.FirstName) === plain(p.firstName) && plain(c.LastName) === plain(p.lastName)), near = same.filter((c) => sameFirst(c.FirstName, p.firstName) && plain(c.LastName) === plain(p.lastName));
   // A short name only counts when it can mean one person: a family can share an email.
-  const fits = exact.length ? exact : new Set(near.map((c) => plain(c.FirstName))).size === 1 ? near : [];
-  if (!fits.length) { console.log('email on file under another name'); return { otherName: true }; }
+  const fits = same.length === 1 ? same : exact.length ? exact : new Set(near.map((c) => plain(c.FirstName))).size === 1 ? near : [];
+  if (!fits.length) { console.log('email on several profiles, none with that name'); return { otherName: true }; }
   return { id: fits.sort((x, y) => Number(y.Active !== false) - Number(x.Active !== false) || (Number(y.UniqueId || y.Id) || 0) - (Number(x.UniqueId || x.Id) || 0))[0].Id };
 }
 // Asked before the photo, so nobody takes one and is then sent back to fix their name.
