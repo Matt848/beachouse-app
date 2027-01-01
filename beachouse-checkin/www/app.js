@@ -15,7 +15,8 @@ let cfg = JSON.parse(localStorage.getItem(CFG_KEY) || 'null');
 const faces = BHCore.makeFaces();                          // working memory only
 const isDemo = () => !!cfg && cfg.key === BHCore.DEMO_KEY;
 
-const LOOK_FOR = 12000;         // give up after 12 seconds in front of the camera
+const LOOK_FOR = 20000;         // give up after 20 seconds in front of the camera (more tries, same matching rules)
+const TIPS_AFTER = 7000;        // show simple tips if it's still trying after 7 seconds
 const SERVER_WAIT = 8000;       // give up on the server after 8 seconds, so nobody is left waiting
 let screenNow = 'loading';
 function show(id) { screenNow = id; document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
@@ -97,7 +98,8 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 // Looks through the camera until `onFace(numbers)` returns something, the time is up, or they cancel.
 async function lookFor(title, onFace) {
   const me = ++looking, until = Date.now() + LOOK_FOR;
-  show('look'); $('lookTitle').textContent = title; $('lookSub').textContent = '';
+  show('look'); $('lookTitle').textContent = title; $('lookSub').textContent = 'Move into the circle so we can see your face.'; $('lookTips').style.display = 'none';
+  const started = Date.now();
   try { await cameraOn(); }
   catch (e) { if (me !== looking) return 'cancelled'; cameraOff(); return 'no_camera'; }
   let out = null;
@@ -106,14 +108,22 @@ async function lookFor(title, onFace) {
       const f = $('video').readyState >= 2 ? await readFace($('video'), tinyOpts) : null;
       $('camWrap').classList.toggle('seen', !!f);
       if (f && f.size < .16) $('lookSub').textContent = 'Come a little closer.';
-      else if (f) { $('lookSub').textContent = 'Checking\u2026'; out = onFace(f.numbers); }
-      else $('lookSub').textContent = '';
+      else if (f) { $('lookSub').textContent = 'Hold still\u2026'; out = onFace(f.numbers); }
+      else $('lookSub').textContent = tooDark($('video')) ? 'It\u2019s a bit dark. Turn towards the light.' : 'Move into the circle so we can see your face.';
+      if (!out && Date.now() - started > TIPS_AFTER) $('lookTips').style.display = '';
     } catch (e) { console.log('look', e.message); }
     await pause(120);
   }
   if (me !== looking) return 'cancelled';
-  cameraOff(); $('camWrap').classList.remove('seen');
+  cameraOff(); $('camWrap').classList.remove('seen'); $('lookTips').style.display = 'none';
   return out;
+}
+// Average brightness of a tiny copy of the camera picture, to tell people when it's too dark.
+const shade = document.createElement('canvas'); shade.width = 32; shade.height = 18;
+function tooDark(v) {
+  try { if (v.readyState < 2) return false; const c = shade.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, 32, 18);
+    const px = c.getImageData(0, 0, 32, 18).data; let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
+    return sum / (px.length / 4) < 55; } catch (e) { return false; }
 }
 $('lookCancel').onclick = () => { looking++; cameraOff(); afterLook(); };
 let afterLook = () => goHome();
@@ -129,7 +139,7 @@ async function startCheckin() {
   });
   if (member === 'cancelled') return;
   if (member === 'no_camera') return showResult({ kind: 'desk', sound: 'none', title: 'The camera is off', sub: 'Please check in at reception.' });
-  if (!member) return showResult(BHCore.verdict({ reason: 'no_match' }));
+  if (!member) return showResult({ ...BHCore.verdict({ reason: 'no_match' }), retry: true });
   $('lookSub').textContent = 'Checking your membership\u2026';
   showResult(BHCore.verdict(await getStatus(busyFor.id)));
 }
@@ -139,9 +149,14 @@ function showResult(v) {
   $('result').className = 'screen ' + v.kind; show('result');
   $('resMark').textContent = { ok: '✓', stop: '✕', desk: '' }[v.kind];
   $('resTitle').textContent = v.title; $('resSub').textContent = v.sub;
+  $('resAgain').style.display = v.retry ? '' : 'none';
   if (v.sound === 'ding') soundOk(); else if (v.sound === 'buzz') soundOwing();
-  setTimeout(() => { if (screenNow === 'result') goHome(); }, v.kind === 'ok' ? 3000 : 5000);
+  const shown = ++resultNo;
+  setTimeout(() => { if (screenNow === 'result' && shown === resultNo) goHome(); }, v.kind === 'ok' ? 3000 : v.retry ? 8000 : 5000);
 }
+let resultNo = 0;
+// "We couldn't match your face": one tap to try again straight away
+$('againBtn').onclick = () => { if (screenNow !== 'result') return; resultNo++; show('home'); startCheckin(); };
 function goHome() { clearTimeout(staffTimer); cameraOff(); show('home'); homeNote(); refreshFaces(); }
 
 // ---------- turning Mindbody photos into faces (in working memory) ----------
