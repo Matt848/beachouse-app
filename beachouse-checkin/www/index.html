@@ -24,11 +24,6 @@
   .cam{position:relative;width:min(62vh,72vw);aspect-ratio:1;border-radius:50%;overflow:hidden;background:#0c0c0c;border:4px solid #222}
   .cam video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
   .cam.seen{border-color:#fff}
-  .cam.ring{border:none;padding:10px;background:conic-gradient(var(--ok) calc(var(--p,0)*1turn),#222 0)}
-  .cam.ring video{border-radius:50%}
-  .cam.ring.seen{background:conic-gradient(var(--ok) calc(var(--p,0)*1turn),#fff 0)}
-  #capture h1{margin-top:4vh}
-  #capture .tips{color:var(--muted);font-size:18px;margin-top:10px;max-width:34ch;line-height:1.4}
   #scan h1{margin-top:5vh}
   #result{z-index:20}
   #result.ok{background:var(--ok)} #result.owing,#result.error{background:var(--bad)}
@@ -113,11 +108,9 @@
 </section>
 
 <section class="screen" id="capture">
-  <div class="cam ring" id="capWrap"><video id="video2" autoplay playsinline muted></video></div>
-  <h1 id="capTitle">Look at the circle</h1>
-  <p class="sub" id="capSub">Hold still for a moment.</p>
-  <p class="tips" id="capTips" style="display:none">Take off sunglasses or a cap, face the light, and hold the iPad at face height.</p>
-  <div class="bar" id="capLive"><button class="ghost" id="capStop">Cancel</button></div>
+  <div class="cam" id="capWrap"><video id="video2" autoplay playsinline muted></video></div>
+  <h1 id="capTitle">Look at the camera</h1>
+  <p class="sub" id="capSub">Turn your head slightly left and right.</p>
   <div id="capResult" style="display:none">
     <div id="photoPill"></div>
     <p class="note" id="capNote"></p>
@@ -305,41 +298,25 @@ $('consentNo').onclick = () => { picked = null; openStaff(); };
 $('consentYes').onclick = () => { picked.consentAt = Date.now(); beginCapture(); };
 $('capRetry').onclick = () => beginCapture();
 $('capCancel').onclick = () => { capRunning = false; picked = null; openStaff(); };
-$('capStop').onclick = () => { capRunning = false; picked = null; openStaff(); };
-let lastSampleAt = 0, capStarted = 0;
-const shade = document.createElement('canvas'); shade.width = 32; shade.height = 18;
-function tooDark(v) {   // average brightness of a tiny copy of the camera picture
-  try { const c = shade.getContext('2d', { willReadFrequently: true }); c.drawImage(v, 0, 0, 32, 18);
-    const px = c.getImageData(0, 0, 32, 18).data; let sum = 0; for (let i = 0; i < px.length; i += 4) sum += px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
-    return sum / (px.length / 4) < 55; } catch { return false; }
-}
-function capProgress() { $('capWrap').style.setProperty('--p', samples.length / 5); }
 async function beginCapture() {
-  samples = []; capProgress(); $('capResult').style.display = 'none'; $('capLive').style.display = ''; $('capTips').style.display = 'none';
-  $('capTitle').textContent = 'Look at the circle'; $('capSub').textContent = 'Hold still for a moment.';
-  show('capture'); await attach($('video2')); capRunning = true; capStarted = lastSampleAt = Date.now(); captureLoop();
+  samples = []; $('capResult').style.display = 'none'; $('capTitle').textContent = 'Look at the camera'; $('capSub').textContent = 'Turn your head slightly left and right.';
+  show('capture'); await attach($('video2')); capRunning = true; captureLoop();
 }
 async function captureLoop() {
   if (!capRunning) return;
   const v = $('video2'); let f = null;
   try { if (v.readyState >= 2) f = await faceIn(v, ssdOpts); } catch (e) { console.log(e); }
-  const seen = !!(f && f.face && f.count === 1);
-  $('capWrap').classList.toggle('seen', seen);
   if (f && f.count > 1) $('capSub').textContent = 'Only one person in view, please.';
-  else if (!f || !f.face) $('capSub').textContent = (v.readyState >= 2 && tooDark(v)) ? 'It\u2019s a bit dark. Turn towards the light.' : 'Move into the circle so we can see your face.';
-  else if (f.big < .16) $('capSub').textContent = 'Come a little closer.';   // same distance the check-in screen accepts
-  else if (Date.now() - lastSampleAt >= 300 || !samples.length) {
-    samples.push(Array.from(f.face.descriptor)); lastSampleAt = Date.now(); capProgress();
-    $('capSub').textContent = samples.length < 5 ? 'Great, keep still\u2026' : 'Done';
-    if (samples.length >= 5) { capRunning = false; tone(1320, 0, .15); return finishCapture(); }
+  else if (f && f.face && f.big < .2) $('capSub').textContent = 'Come a little closer.';
+  else if (f && f.face) {
+    samples.push(Array.from(f.face.descriptor)); $('capSub').textContent = 'Got ' + samples.length + ' of 5…';
+    if (samples.length >= 5) { capRunning = false; return finishCapture(); }
   }
-  // Still nothing after 15 seconds: show simple tips, keep trying.
-  if (Date.now() - lastSampleAt > 15000) $('capTips').style.display = '';
-  setTimeout(captureLoop, 200);
+  setTimeout(captureLoop, 450);
 }
 async function finishCapture() {
   const mean = BHCore.meanDescriptor(samples);
-  $('capTitle').textContent = picked.name; $('capSub').textContent = ''; $('capLive').style.display = 'none'; $('capTips').style.display = 'none'; $('capResult').style.display = 'block';
+  $('capTitle').textContent = picked.name; $('capSub').textContent = ''; $('capResult').style.display = 'block';
   const notes = [];
   // Same face already saved under someone else?
   const other = BHCore.bestMatch(mean, store.all().filter(m => String(m.clientId) !== String(picked.id)), 0.45, 0);
